@@ -40,8 +40,8 @@ class AsrPostFilter(private val now: () -> Long = System::currentTimeMillis) {
         )
         val LATIN_SHORT = Regex("""^[A-Za-z0-9\s.。,!?]{1,12}$""")
         val SINGLE_WORDS = (
-            "the,i,yeah,okay,ok,oh,no,but,so,all,yes,m,h,w,b,a,um,uh,hmm"
-                .split(",").flatMap { listOf(it, "$it.", "$it。") } + listOf("thank you.", "thanks.")
+            "the,i,m,h,w,b,a,um,uh,hmm"
+                .split(",").flatMap { listOf(it, "$it.", "$it。") }
             ).toSet()
     }
 }

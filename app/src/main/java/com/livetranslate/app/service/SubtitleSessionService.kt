@@ -1646,7 +1646,7 @@ class SubtitleSessionService : Service() {
         private const val MAX_RECONNECTS = 6
         private const val RECONNECT_BASE_DELAY_MS = 1_500L
         private const val RECOGNITION_RESTART_DELAY_MS = 350L
-        private const val HYBRID_CONTEXT_LINES = 5
+        private const val HYBRID_CONTEXT_LINES = 10
         private const val MAX_PENDING_CHUNKS = 2
         private const val JAPANESE_LOCALE = "ja-JP"
         private const val CHINESE_LOCALE = "zh-CN"
