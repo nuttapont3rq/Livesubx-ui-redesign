@@ -73,8 +73,8 @@ jobs:
             SIGN_ARGS+=(
               -PKEYSTORE_FILE="$RUNNER_TEMP/live-translate.keystore"
               -PKEYSTORE_PASSWORD="$SIGNING_KEYSTORE_PASSWORD"
-              -PKEYSTORE_ALIAS="$SIGNING_KEY_ALIAS"
-              -PKEYSTORE_PASSWORD="$SIGNING_KEY_PASSWORD"
+              -PKEY_ALIAS="$SIGNING_KEY_ALIAS"
+              -PKEY_PASSWORD="$SIGNING_KEY_PASSWORD"
             )
           fi
           ./gradlew :app:assembleDebug "${SIGN_ARGS[@]}" --stacktrace

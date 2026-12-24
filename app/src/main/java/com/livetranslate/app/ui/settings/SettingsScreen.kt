@@ -4,6 +4,8 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -81,6 +83,36 @@ fun SettingsScreen(
             }
         }
         NeonProfileStore.save(context, newState)
+    }
+
+    val exportFileLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("application/json")
+    ) { uri ->
+        if (uri != null) {
+            runCatching {
+                val json = NeonProfileStore.toJson(state, includeKeys = true)
+                context.contentResolver.openOutputStream(uri)?.use { it.write(json.toByteArray(Charsets.UTF_8)) }
+            }.onSuccess {
+                Toast.makeText(context, "✅ เซฟไฟล์ Backup (Key + Prompt) แล้ว", Toast.LENGTH_LONG).show()
+            }.onFailure {
+                Toast.makeText(context, "❌ เซฟไฟล์ไม่สำเร็จ", Toast.LENGTH_LONG).show()
+            }
+        }
+    }
+    val importFileLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            runCatching {
+                val raw = context.contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
+                NeonProfileStore.fromJson(raw)
+            }.onSuccess {
+                persist(it)
+                Toast.makeText(context, "✅ กู้คืน Key + Prompt จากไฟล์แล้ว!", Toast.LENGTH_LONG).show()
+            }.onFailure {
+                Toast.makeText(context, "❌ ไฟล์ Backup ไม่ถูกต้อง", Toast.LENGTH_LONG).show()
+            }
+        }
     }
 
     val primaryProfile = state.profiles.firstOrNull { it.id == state.primaryProfileId } ?: state.profiles.firstOrNull()
@@ -684,6 +716,25 @@ fun SettingsScreen(
                                 modifier = Modifier.weight(1f)
                             ) {
                                 Text("📥 นำเข้า JSON", color = NeonViolet, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                            }
+                        }
+                        Spacer(Modifier.height(8.dp))
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Button(
+                                onClick = { exportFileLauncher.launch("livesub_backup.json") },
+                                colors = ButtonDefaults.buttonColors(containerColor = NeonEmerald, contentColor = Color(0xFF041016)),
+                                shape = RoundedCornerShape(10.dp),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Text("💾 เซฟไฟล์ Key+Prompt", fontWeight = FontWeight.Bold, fontSize = 11.sp)
+                            }
+                            OutlinedButton(
+                                onClick = { importFileLauncher.launch(arrayOf("application/json", "text/plain", "*/*")) },
+                                border = BorderStroke(1.dp, NeonEmerald),
+                                shape = RoundedCornerShape(10.dp),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Text("📂 โหลดจากไฟล์", color = NeonEmerald, fontWeight = FontWeight.Bold, fontSize = 11.sp)
                             }
                         }
                     }
