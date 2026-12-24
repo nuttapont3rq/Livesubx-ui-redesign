@@ -783,7 +783,12 @@ class SubtitleSessionService : Service() {
         val heard = if (cfg.asrMode == "groq_whisper") {
             val key = cfg.profiles.firstOrNull { it.type == "groq" && it.apiKey.isNotBlank() }
                 ?.apiKey?.substringBefore(',')?.trim() ?: app.apiKeyStore.getGroqApiKey()
-            groqTranslationClient.transcribePcm(pcm, key, app.apiKeyStore.getGroqSpeechModel())
+            groqTranslationClient.transcribePcm(
+                pcm16kMono = pcm,
+                apiKey = key,
+                speechModel = app.apiKeyStore.getGroqSpeechModel(),
+                prompt = recentTranscripts.takeLast(2).joinToString(" "),
+            )
         } else {
             client.transcribeSenseVoiceWav(this, com.livetranslate.app.audio.WavEncoder.pcm16Mono(pcm, 16_000))
         }
@@ -827,7 +832,20 @@ class SubtitleSessionService : Service() {
                 apiKey = app.apiKeyStore.getCustomApiKey(), model = currentSettings.customAsrModel,
                 systemMemory = currentSettings.asrSystemMemory, systemPrompt = currentSettings.asrSystemPrompt,
             )
-            "GROQ", "SENSEVOICE" -> groqTranslationClient.transcribePcm(
+            "SENSEVOICE" -> if (audioFilterConfig.senseVoiceUrl.isNotBlank()) {
+                com.livetranslate.app.ui.settings.NeonLivePipelineClient.transcribeSenseVoiceWav(
+                    this,
+                    com.livetranslate.app.audio.WavEncoder.pcm16Mono(pcm, 16_000),
+                )
+            } else {
+                groqTranslationClient.transcribePcm(
+                    pcm16kMono = pcm, apiKey = app.apiKeyStore.getGroqApiKey(),
+                    speechModel = app.apiKeyStore.getGroqSpeechModel(),
+                    prompt = listOf(currentSettings.asrSystemMemory, currentSettings.asrSystemPrompt)
+                        .filter(String::isNotBlank).joinToString("\n\n"),
+                )
+            }
+            "GROQ" -> groqTranslationClient.transcribePcm(
                 pcm16kMono = pcm, apiKey = app.apiKeyStore.getGroqApiKey(),
                 speechModel = app.apiKeyStore.getGroqSpeechModel(),
                 prompt = listOf(currentSettings.asrSystemMemory, currentSettings.asrSystemPrompt)
@@ -916,7 +934,15 @@ class SubtitleSessionService : Service() {
         }
         val pipelineStartedAt = android.os.SystemClock.elapsedRealtime()
         val whisperStartedAt = pipelineStartedAt
-        val transcript = filterTranscript(groqTranslationClient.transcribePcm(pcm, groqKey, speechModel))
+        val rawTranscript = if (audioFilterConfig.asrMode != "groq_whisper" && audioFilterConfig.senseVoiceUrl.isNotBlank()) {
+            com.livetranslate.app.ui.settings.NeonLivePipelineClient.transcribeSenseVoiceWav(
+                this,
+                com.livetranslate.app.audio.WavEncoder.pcm16Mono(pcm, 16_000),
+            )
+        } else {
+            groqTranslationClient.transcribePcm(pcm, groqKey, speechModel)
+        }
+        val transcript = filterTranscript(rawTranscript)
         val whisperElapsedMs = android.os.SystemClock.elapsedRealtime() - whisperStartedAt
         diag("latency", "stage=whisper ms=$whisperElapsedMs pcm_ms=${pcm.size / 32}")
         if (transcript.isBlank()) {
