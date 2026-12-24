@@ -142,7 +142,7 @@ class GroqTranslationClient {
 
     private fun requestChat(apiKey: String, model: String, system: String, userText: String): String {
         val chatBody = JSONObject()
-            .put("model", (model).let { if (it.isBlank() || it.contains("gemini", ignoreCase = true) || it.contains("hybrid", ignoreCase = true)) "llama-3.3-70b-versatile" else it })
+            .put("model", (model).let { if (it.isBlank() || it.contains("gemini", ignoreCase = true) || it.contains("hybrid", ignoreCase = true)) "openai/gpt-oss-120b" else it })
             .put("messages", JSONArray()
                 .put(JSONObject().put("role", "system").put("content", system))
                 .put(JSONObject().put("role", "user").put("content", userText)))
@@ -202,7 +202,7 @@ class GroqTranslationClient {
             require(apiKey.isNotBlank()) { "Missing Groq API key" }
             val model = effectiveChatModel(chatModel)
             val body = JSONObject()
-                .put("model", (model).let { if (it.isBlank() || it.contains("gemini", ignoreCase = true) || it.contains("hybrid", ignoreCase = true)) "llama-3.3-70b-versatile" else it })
+                .put("model", (model).let { if (it.isBlank() || it.contains("gemini", ignoreCase = true) || it.contains("hybrid", ignoreCase = true)) "openai/gpt-oss-120b" else it })
                 .put("messages", JSONArray().put(
                     JSONObject().put("role", "user").put("content", "Reply with OK only.")
                 ))
