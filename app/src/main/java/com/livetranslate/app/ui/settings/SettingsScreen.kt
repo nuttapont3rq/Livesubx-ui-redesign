@@ -265,7 +265,7 @@ fun SettingsScreen(
                                 onValueChange = { urlInput = it },
                                 singleLine = true,
                                 modifier = Modifier.fillMaxWidth(),
-                                placeholder = { Text("https://54-66-213-155.sslip.io/v1/audio/transcriptions", color = TxtSub, fontSize = 12.sp) }
+                                placeholder = { Text("https://your-sensevoice-server/v1/audio/transcriptions", color = TxtSub, fontSize = 12.sp) }
                             )
                             Spacer(Modifier.height(8.dp))
                             NeonInputLabel("🔑 SenseVoice API Key")
@@ -663,10 +663,10 @@ fun SettingsScreen(
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             Button(
                                 onClick = {
-                                    val json = NeonProfileStore.toJson(state, includeKeys = false)
+                                    val json = NeonProfileStore.toJson(state, includeKeys = true)
                                     val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                                     cm.setPrimaryClip(ClipData.newPlainText("LiveSub_Config", json))
-                                    Toast.makeText(context, "✅ คัดลอก Config (ซ่อน API Key แล้ว) ลงคลิปบอร์ด", Toast.LENGTH_LONG).show()
+                                    Toast.makeText(context, "✅ คัดลอก Config พร้อม API Key ทั้งหมดลงคลิปบอร์ดแล้ว", Toast.LENGTH_LONG).show()
                                 },
                                 colors = ButtonDefaults.buttonColors(containerColor = NeonCyan, contentColor = Color(0xFF041016)),
                                 shape = RoundedCornerShape(10.dp),
