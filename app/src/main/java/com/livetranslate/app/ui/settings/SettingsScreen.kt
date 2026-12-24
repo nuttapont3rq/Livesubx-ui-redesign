@@ -82,7 +82,7 @@ fun SettingsScreen(
                 )
             }
         }
-        NeonProfileStore.save(context, newState)
+        NeonProfileStore.save(context, newState.copy(useStudioPipeline = true))
     }
 
     val exportFileLauncher = rememberLauncherForActivityResult(
@@ -231,9 +231,7 @@ fun SettingsScreen(
                                 Switch(checked = checked, onCheckedChange = onChange)
                             }
                         }
-                        Option("ใช้ ASR / AI / Prompt จากหน้านี้ตอนแปลสด", state.useStudioPipeline) {
-                            persist(state.copy(useStudioPipeline = it))
-                        }
+
                         Option("ตัดคำหลอนของ ASR", state.filterHallucination) {
                             persist(state.copy(filterHallucination = it))
                         }

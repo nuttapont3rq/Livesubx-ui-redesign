@@ -94,6 +94,27 @@ fun SubtitleScreen(
     val activeAsr = allAsrModels.firstOrNull { it.id == settings.selectedAsrModelId } ?: allAsrModels.first()
     val activeTranslator = allTranslatorModels.firstOrNull { it.id == settings.selectedTranslatorModelId } ?: allTranslatorModels.first()
     val usage by SessionUsageTracker.usage.collectAsState()
+    val studioCtx = androidx.compose.ui.platform.LocalContext.current
+    var neonState by remember(settings, session.status) {
+        mutableStateOf(
+            com.livetranslate.app.ui.settings.NeonProfileStore.load(studioCtx).let { st ->
+                if (!st.useStudioPipeline) {
+                    val fixed = st.copy(useStudioPipeline = true)
+                    com.livetranslate.app.ui.settings.NeonProfileStore.save(studioCtx, fixed)
+                    fixed
+                } else st
+            }
+        )
+    }
+    val activeAsrLabel = when (neonState.asrMode) {
+        "sensevoice_cloud" -> "SenseVoice Cloud"
+        "sensevoice_local" -> "SenseVoice Local"
+        else -> "Groq Whisper"
+    }
+    val activePrimaryProfile = neonState.profiles.firstOrNull { it.id == neonState.primaryProfileId }
+        ?: neonState.profiles.firstOrNull()
+    val activeTranslatorLabel = activePrimaryProfile?.model?.ifBlank { activePrimaryProfile.name }
+        ?: activePrimaryProfile?.name ?: "ยังไม่ตั้งค่า AI"
 
     val statusColor = when (session.status) {
         SessionBus.Status.Running -> Booth.Success
@@ -199,7 +220,7 @@ fun SubtitleScreen(
                     color = Booth.TextMain,
                 )
                 Text(
-                    text = "${activeAsr.displayName}  ➔  ${activeTranslator.displayName}  ➔  ${stringResource(SupportedLanguages.labelResOf(settings.targetLanguageCode))}",
+                    text = "$activeAsrLabel  ➔  $activeTranslatorLabel  ➔  ${stringResource(SupportedLanguages.labelResOf(settings.targetLanguageCode))}",
                     fontSize = 12.sp,
                     color = Booth.Accent,
                     maxLines = 1,
@@ -286,7 +307,7 @@ fun SubtitleScreen(
         ) {
             NeonQuickCard(
                 label = "🎙️ ถอดเสียง (ASR)",
-                value = activeAsr.displayName,
+                value = activeAsrLabel,
                 accent = Booth.Accent,
                 enabled = !running,
                 onClick = { showAsrPicker = true },
@@ -294,7 +315,7 @@ fun SubtitleScreen(
             )
             NeonQuickCard(
                 label = "🤖 แปลภาษา",
-                value = activeTranslator.displayName,
+                value = activeTranslatorLabel,
                 accent = Booth.Violet,
                 enabled = !running,
                 onClick = { showTranslatorPicker = true },
@@ -387,15 +408,24 @@ fun SubtitleScreen(
         ModalBottomSheet(onDismissRequest = { showAsrPicker = false }, containerColor = Booth.BgCard) {
             Column(modifier = Modifier.padding(bottom = 24.dp)) {
                 Text("เลือก AI ถอดเสียง (ASR)", fontWeight = FontWeight.Bold, fontSize = 18.sp, color = Booth.TextMain, modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
-                allAsrModels.forEach { m ->
-                    val sel = m.id == activeAsr.id
+                val asrModes = listOf(
+                    Triple("sensevoice_cloud", "☁️ SenseVoice Cloud", "AWS Server ที่ตั้งค่าไว้ในหน้า Settings"),
+                    Triple("groq_whisper", "⚡ Groq Whisper", "เร็วมาก · ใช้ Groq Key จากหน้า Settings"),
+                )
+                asrModes.forEach { (modeId, title, desc) ->
+                    val sel = neonState.asrMode == modeId
                     Row(
-                        modifier = Modifier.fillMaxWidth().clickable { onSelectAsr(m); showAsrPicker = false }.padding(horizontal = 20.dp, vertical = 14.dp),
+                        modifier = Modifier.fillMaxWidth().clickable {
+                            val updated = neonState.copy(asrMode = modeId, useStudioPipeline = true)
+                            com.livetranslate.app.ui.settings.NeonProfileStore.save(studioCtx, updated)
+                            neonState = updated
+                            showAsrPicker = false
+                        }.padding(horizontal = 20.dp, vertical = 14.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
-                            Text(m.displayName, fontWeight = if (sel) FontWeight.Bold else FontWeight.Normal, color = if (sel) Booth.Accent else Booth.TextMain)
-                            Text(if (m.isOffline) "Offline · ดาวน์โหลดลงเครื่อง" else m.modelId, fontSize = 12.sp, color = Booth.TextSub)
+                            Text(title, fontWeight = if (sel) FontWeight.Bold else FontWeight.Normal, color = if (sel) Booth.Accent else Booth.TextMain)
+                            Text(desc, fontSize = 12.sp, color = Booth.TextSub)
                         }
                         if (sel) Text("✓", color = Booth.Accent, fontWeight = FontWeight.Bold)
                     }
@@ -407,16 +437,21 @@ fun SubtitleScreen(
     if (showTranslatorPicker) {
         ModalBottomSheet(onDismissRequest = { showTranslatorPicker = false }, containerColor = Booth.BgCard) {
             Column(modifier = Modifier.padding(bottom = 24.dp)) {
-                Text("เลือก AI แปลภาษา", fontWeight = FontWeight.Bold, fontSize = 18.sp, color = Booth.TextMain, modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
-                allTranslatorModels.forEach { m ->
-                    val sel = m.id == activeTranslator.id
+                Text("เลือก AI แปลภาษา (โปรไฟล์จาก Settings)", fontWeight = FontWeight.Bold, fontSize = 18.sp, color = Booth.TextMain, modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
+                neonState.profiles.forEach { prof ->
+                    val sel = prof.id == (activePrimaryProfile?.id ?: "")
                     Row(
-                        modifier = Modifier.fillMaxWidth().clickable { onSelectTranslator(m); showTranslatorPicker = false }.padding(horizontal = 20.dp, vertical = 14.dp),
+                        modifier = Modifier.fillMaxWidth().clickable {
+                            val updated = neonState.copy(primaryProfileId = prof.id, useStudioPipeline = true)
+                            com.livetranslate.app.ui.settings.NeonProfileStore.save(studioCtx, updated)
+                            neonState = updated
+                            showTranslatorPicker = false
+                        }.padding(horizontal = 20.dp, vertical = 14.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
-                            Text(m.displayName, fontWeight = if (sel) FontWeight.Bold else FontWeight.Normal, color = if (sel) Booth.Violet else Booth.TextMain)
-                            Text(m.modelId.ifBlank { m.baseUrl }, fontSize = 12.sp, color = Booth.TextSub)
+                            Text(prof.name, fontWeight = if (sel) FontWeight.Bold else FontWeight.Normal, color = if (sel) Booth.Violet else Booth.TextMain)
+                            Text(prof.model.ifBlank { prof.baseUrl }, fontSize = 12.sp, color = Booth.TextSub)
                         }
                         if (sel) Text("✓", color = Booth.Violet, fontWeight = FontWeight.Bold)
                     }

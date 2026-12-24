@@ -124,10 +124,11 @@ object NeonLivePipelineClient {
             val endpoint = if (base.endsWith("/chat/completions")) base else "$base/chat/completions"
             val model = profile.model.trim().ifEmpty { "qwen/qwen3.8-27b" }
             val body = JSONObject().apply {
-                put("model", model); put("temperature", 0.35); put("max_tokens", 200)
+                put("model", model); put("temperature", 0.35); put("max_tokens", 350)
                 val lower = model.lowercase()
                 if (lower.contains("qwen3.8") || lower.contains("qwen3.6")) put("reasoning_effort", "none")
                 else if (lower.contains("qwen3")) put("reasoning_format", "hidden")
+                else if (lower.contains("gpt-oss")) put("reasoning_effort", "low")
                 put("messages", JSONArray().put(JSONObject().put("role", "system").put("content", sys)).put(JSONObject().put("role", "user").put("content", user)))
             }
             val (code, resp) = postJson(endpoint, key, body.toString())
