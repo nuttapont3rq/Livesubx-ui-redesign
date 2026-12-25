@@ -781,6 +781,15 @@ class SubtitleSessionService : Service() {
         app: LiveTranslateApp,
     ): String {
         val client = com.livetranslate.app.ui.settings.NeonLivePipelineClient
+        if (cfg.asrMode == "gemini_direct") {
+            val wav = com.livetranslate.app.audio.WavEncoder.pcm16Mono(pcm, 16_000)
+            val tr = client.translateAudioWithGemini(this, wav, recentTranslations.toList())
+            if (tr.isNotBlank()) {
+                recentTranslations.addLast(tr)
+                while (recentTranslations.size > 10) recentTranslations.removeFirst()
+            }
+            return tr
+        }
         val heard = if (cfg.asrMode == "groq_whisper") {
             val allKeys = buildList {
                 cfg.profiles.filter { it.type == "groq" && it.apiKey.isNotBlank() }.forEach { prof ->
@@ -799,7 +808,7 @@ class SubtitleSessionService : Service() {
                         pcm16kMono = pcm,
                         apiKey = key,
                         speechModel = app.apiKeyStore.getGroqSpeechModel(),
-                        prompt = recentTranscripts.takeLast(2).joinToString(" "),
+                        prompt = "",
                     )
                     break
                 } catch (e: GroqRateLimitException) {
@@ -810,15 +819,10 @@ class SubtitleSessionService : Service() {
                     Log.w(TAG, "Groq Whisper key #${(startIdx + offset) % allKeys.size + 1}/${allKeys.size} rejected; trying next key")
                 }
             }
-            whisperText ?: if (cfg.senseVoiceUrl.isNotBlank()) {
-                Log.w(TAG, "All Groq Whisper keys rate-limited; falling back to SenseVoice AWS for this chunk")
-                client.transcribeSenseVoiceWav(this, com.livetranslate.app.audio.WavEncoder.pcm16Mono(pcm, 16_000))
-            } else {
-                throw (lastErr ?: IllegalStateException("Groq Whisper ทุกคีย์ติดลิมิต"))
-            }
+            whisperText ?: throw (lastErr ?: IllegalStateException("Groq Whisper ทุกคีย์ติดลิมิต"))
         } else {
             client.transcribeSenseVoiceWav(this, com.livetranslate.app.audio.WavEncoder.pcm16Mono(pcm, 16_000))
-        }
+        }.replace(Regex("(?i)\\bnull\\b"), "").trim()
         val transcript = filterTranscript(heard.trim())
         if (transcript.isBlank()) return ""
         overlay?.showInterimTranscript(transcript)

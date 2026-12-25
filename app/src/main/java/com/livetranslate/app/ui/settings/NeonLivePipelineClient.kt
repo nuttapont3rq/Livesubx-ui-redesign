@@ -75,6 +75,72 @@ object NeonLivePipelineClient {
         throw (primaryErr ?: IllegalStateException("กรุณาใส่ API Key ในหน้าตั้งค่า AI แปลภาษา"))
     }
 
+    fun translateAudioWithGemini(
+        context: android.content.Context,
+        wavBytes: ByteArray,
+        previousLines: List<String> = emptyList(),
+    ): String {
+        val cfg = NeonProfileStore.load(context)
+        val prof = cfg.profiles.firstOrNull { it.type.equals("gemini", true) && it.apiKey.isNotBlank() }
+            ?: throw IllegalStateException("กรุณาใส่ Gemini API Key ในหน้าตั้งค่า AI แปล")
+        val keys = prof.apiKey.split(",", "\n", ";").map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+        if (keys.isEmpty()) throw IllegalStateException("ไม่พบ Gemini API Key")
+        val cur = profileKeyCursors.getOrPut(prof.id + "_aud") { java.util.concurrent.atomic.AtomicInteger(0) }
+        val start = Math.floorMod(cur.getAndIncrement(), keys.size)
+        val model = prof.model.trim().ifEmpty { "gemini-3.5-flash-lite" }
+        val b64 = android.util.Base64.encodeToString(wavBytes, android.util.Base64.NO_WRAP)
+        val sys = buildSystemPrompt(cfg)
+        val ctx = if (previousLines.isNotEmpty()) {
+            "บริบทก่อนหน้า:\n" + previousLines.joinToString("\n") { "- $it" } + "\n\n"
+        } else ""
+        val prompt = ctx + "ฟังเสียงพูดภาษาญี่ปุ่นในไฟล์นี้แล้วแปลเป็นซับไตเติลภาษาไทย 1 บรรทัดที่เป็นธรรมชาติ (ถ้าไม่มีเสียงพูดให้ตอบว่างเปล่า ห้ามตอบโต้):"
+        val safety = org.json.JSONArray().apply {
+            listOf(
+                "HARM_CATEGORY_HARASSMENT",
+                "HARM_CATEGORY_HATE_SPEECH",
+                "HARM_CATEGORY_SEXUALLY_EXPLICIT",
+                "HARM_CATEGORY_DANGEROUS_CONTENT",
+            ).forEach {
+                put(org.json.JSONObject().put("category", it).put("threshold", "BLOCK_NONE"))
+            }
+        }
+        val parts = org.json.JSONArray()
+            .put(org.json.JSONObject().put("inlineData", org.json.JSONObject().put("mimeType", "audio/wav").put("data", b64)))
+            .put(org.json.JSONObject().put("text", prompt))
+        val body = org.json.JSONObject()
+            .put("systemInstruction", org.json.JSONObject().put("parts", org.json.JSONArray().put(org.json.JSONObject().put("text", sys))))
+            .put("contents", org.json.JSONArray().put(org.json.JSONObject().put("role", "user").put("parts", parts)))
+            .put("generationConfig", org.json.JSONObject().put("temperature", 0.35))
+            .put("safetySettings", safety)
+
+        var lastErr: Exception? = null
+        for (off in keys.indices) {
+            val k = keys[(start + off) % keys.size]
+            try {
+                val conn = (java.net.URL("https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent?key=$k").openConnection() as java.net.HttpURLConnection).apply {
+                    requestMethod = "POST"
+                    connectTimeout = 15_000
+                    readTimeout = 25_000
+                    doOutput = true
+                    setRequestProperty("Content-Type", "application/json; charset=utf-8")
+                }
+                conn.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
+                val code = conn.responseCode
+                val stream = if (code in 200..299) conn.inputStream else conn.errorStream
+                val txt = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
+                if (code !in 200..299) throw IllegalStateException("Gemini Audio HTTP $code: ${txt.take(160)}")
+                val out = org.json.JSONObject(txt)
+                    .optJSONArray("candidates")?.optJSONObject(0)
+                    ?.optJSONObject("content")?.optJSONArray("parts")?.optJSONObject(0)
+                    ?.optString("text").orEmpty().trim()
+                return out.replace(Regex("(?i)\\bnull\\b"), "").trim()
+            } catch (e: Exception) {
+                lastErr = e
+            }
+        }
+        throw (lastErr ?: IllegalStateException("Gemini Audio ล้มเหลว"))
+    }
+
     private fun buildSystemPrompt(cfg: NeonConfigState): String = buildString {
         append(cfg.customPrompt.ifBlank { NeonConfigState.DEFAULT_PROMPT })
         if (cfg.systemMemory.isNotBlank()) append("\n\n[System Memory / ข้อมูลประจำเรื่อง]\n").append(cfg.systemMemory.trim())
