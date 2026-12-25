@@ -257,7 +257,8 @@ fun SettingsScreen(
                     ) {
                         val modes = listOf(
                             "sensevoice_cloud" to "☁️ SenseVoice Cloud (แนะนำ)",
-                            "groq_whisper" to "⚡ Groq Whisper"
+                            "groq_whisper" to "⚡ Groq Whisper",
+                        "gemini_direct" to "✨ Gemini ฟังเสียงแปลตรง"
                         )
                         Row(
                             modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),

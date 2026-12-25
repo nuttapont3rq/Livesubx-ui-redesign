@@ -411,6 +411,7 @@ fun SubtitleScreen(
                 val asrModes = listOf(
                     Triple("sensevoice_cloud", "☁️ SenseVoice Cloud", "AWS Server ที่ตั้งค่าไว้ในหน้า Settings"),
                     Triple("groq_whisper", "⚡ Groq Whisper", "เร็วมาก · ใช้ Groq Key จากหน้า Settings"),
+                        Triple("gemini_direct", "✨ Gemini ฟังเสียงแปลตรง", "ฟังเสียงญี่ปุ่นแปลไทย 1 รอบ · ใช้ Gemini Key"),
                 )
                 asrModes.forEach { (modeId, title, desc) ->
                     val sel = neonState.asrMode == modeId
