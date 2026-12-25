@@ -91,10 +91,16 @@ object NeonLivePipelineClient {
         append(currentLine).append("\n</subtitle>")
     }
 
+    private val profileKeyCursors = java.util.concurrent.ConcurrentHashMap<String, java.util.concurrent.atomic.AtomicInteger>()
+
     private fun callProfileWithKeyRotation(profile: NeonAiProfile, sys: String, user: String): String {
-        val keys = profile.apiKey.split(",").map { it.trim() }.filter { it.isNotEmpty() }
+        val keys = profile.apiKey.split(",", "\n", ";").map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+        if (keys.isEmpty()) throw IllegalStateException("ไม่พบ API Key สำหรับ ${profile.name}")
+        val cursor = profileKeyCursors.getOrPut(profile.id) { java.util.concurrent.atomic.AtomicInteger(0) }
+        val startIdx = Math.floorMod(cursor.getAndIncrement(), keys.size)
         var lastErr: Exception? = null
-        for (k in keys) {
+        for (offset in keys.indices) {
+            val k = keys[(startIdx + offset) % keys.size]
             try { return callSingle(profile, k, sys, user) } catch (e: Exception) { lastErr = e }
         }
         throw (lastErr ?: IllegalStateException("ไม่พบ API Key สำหรับ ${profile.name}"))

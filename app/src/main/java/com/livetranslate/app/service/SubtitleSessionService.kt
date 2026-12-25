@@ -105,6 +105,7 @@ class SubtitleSessionService : Service() {
     /** Last few source-language lines, sent to Gemini as translation context (hybrid mode). */
     private val recentTranscripts = ArrayDeque<String>()
     private val recentTranslations = ArrayDeque<String>()
+    private var groqWhisperKeyIndex = 0
     private var recognitionIntent: Intent? = null
     private var recognitionRestartPending = false
     /** True while restartTranslationInPlace() is rebuilding the pipeline; suppresses auto-reconnect/stop races. */
@@ -781,14 +782,40 @@ class SubtitleSessionService : Service() {
     ): String {
         val client = com.livetranslate.app.ui.settings.NeonLivePipelineClient
         val heard = if (cfg.asrMode == "groq_whisper") {
-            val key = cfg.profiles.firstOrNull { it.type == "groq" && it.apiKey.isNotBlank() }
-                ?.apiKey?.substringBefore(',')?.trim() ?: app.apiKeyStore.getGroqApiKey()
-            groqTranslationClient.transcribePcm(
-                pcm16kMono = pcm,
-                apiKey = key,
-                speechModel = app.apiKeyStore.getGroqSpeechModel(),
-                prompt = recentTranscripts.takeLast(2).joinToString(" "),
-            )
+            val allKeys = buildList {
+                cfg.profiles.filter { it.type == "groq" && it.apiKey.isNotBlank() }.forEach { prof ->
+                    prof.apiKey.split(',', '\n', ';').map { it.trim() }.filter { it.isNotBlank() }.forEach { add(it) }
+                }
+                app.apiKeyStore.nextGroqApiKeys().forEach { add(it) }
+            }.distinct()
+            if (allKeys.isEmpty()) throw IllegalStateException("ไม่พบ Groq API Key สำหรับ Whisper")
+            val startIdx = (groqWhisperKeyIndex++) % allKeys.size
+            var whisperText: String? = null
+            var lastErr: Exception? = null
+            for (offset in allKeys.indices) {
+                val key = allKeys[(startIdx + offset) % allKeys.size]
+                try {
+                    whisperText = groqTranslationClient.transcribePcm(
+                        pcm16kMono = pcm,
+                        apiKey = key,
+                        speechModel = app.apiKeyStore.getGroqSpeechModel(),
+                        prompt = recentTranscripts.takeLast(2).joinToString(" "),
+                    )
+                    break
+                } catch (e: GroqRateLimitException) {
+                    lastErr = e
+                    Log.w(TAG, "Groq Whisper key #${(startIdx + offset) % allKeys.size + 1}/${allKeys.size} rate-limited; trying next key")
+                } catch (e: GroqCredentialException) {
+                    lastErr = e
+                    Log.w(TAG, "Groq Whisper key #${(startIdx + offset) % allKeys.size + 1}/${allKeys.size} rejected; trying next key")
+                }
+            }
+            whisperText ?: if (cfg.senseVoiceUrl.isNotBlank()) {
+                Log.w(TAG, "All Groq Whisper keys rate-limited; falling back to SenseVoice AWS for this chunk")
+                client.transcribeSenseVoiceWav(this, com.livetranslate.app.audio.WavEncoder.pcm16Mono(pcm, 16_000))
+            } else {
+                throw (lastErr ?: IllegalStateException("Groq Whisper ทุกคีย์ติดลิมิต"))
+            }
         } else {
             client.transcribeSenseVoiceWav(this, com.livetranslate.app.audio.WavEncoder.pcm16Mono(pcm, 16_000))
         }
