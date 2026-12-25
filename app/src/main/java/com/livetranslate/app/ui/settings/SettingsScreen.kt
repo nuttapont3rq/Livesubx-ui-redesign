@@ -298,18 +298,11 @@ fun SettingsScreen(
                                 placeholder = { Text("https://your-sensevoice-server/v1/audio/transcriptions", color = TxtSub, fontSize = 12.sp) }
                             )
                             Spacer(Modifier.height(8.dp))
-                            NeonInputLabel("🔑 SenseVoice API Key")
-                            OutlinedTextField(colors = neonFieldColors(), 
+                            MultiApiKeyField(
+                                label = "🔑 SenseVoice API Key",
                                 value = keyInput,
                                 onValueChange = { keyInput = it },
-                                singleLine = true,
-                                modifier = Modifier.fillMaxWidth(),
-                                visualTransformation = if (showAsrKey) VisualTransformation.None else PasswordVisualTransformation(),
-                                trailingIcon = {
-                                    TextButton(onClick = { showAsrKey = !showAsrKey }) {
-                                        Text(if (showAsrKey) "ซ่อน" else "แสดง", color = NeonCyan, fontSize = 12.sp)
-                                    }
-                                }
+                                placeholder = "SenseVoice Key",
                             )
                             Spacer(Modifier.height(8.dp))
                             NeonInputLabel("🤖 SenseVoice Model")
@@ -770,18 +763,11 @@ fun SettingsScreen(
                     NeonInputLabel("Model ID (เช่น qwen/qwen3.8-27b)")
                     OutlinedTextField(colors = neonFieldColors(), value = model, onValueChange = { model = it }, singleLine = true, modifier = Modifier.fillMaxWidth())
 
-                    NeonInputLabel("API Key (ใส่หลายคีย์คั่นด้วย , ได้)")
-                    OutlinedTextField(colors = neonFieldColors(), 
+                    MultiApiKeyField(
+                        label = "🔑 API Key",
                         value = apiKey,
                         onValueChange = { apiKey = it },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth(),
-                        visualTransformation = if (showKey) VisualTransformation.None else PasswordVisualTransformation(),
-                        trailingIcon = {
-                            TextButton(onClick = { showKey = !showKey }) {
-                                Text(if (showKey) "ซ่อน" else "แสดง", color = NeonCyan, fontSize = 12.sp)
-                            }
-                        }
+                        placeholder = "API Key",
                     )
 
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -991,3 +977,94 @@ private fun neonFieldColors() = OutlinedTextFieldDefaults.colors(
     unfocusedBorderColor = BorderDim,
     focusedContainerColor = BgInput, unfocusedContainerColor = BgInput
 )
+
+@Composable
+private fun MultiApiKeyField(
+    label: String,
+    value: String,
+    onValueChange: (String) -> Unit,
+    placeholder: String = "วาง API Key ที่นี่",
+) {
+    var slots by remember {
+        mutableStateOf(
+            value.split(",", "\n", ";").map { it.trim() }.filter { it.isNotEmpty() }.ifEmpty { listOf("") }
+        )
+    }
+    var showKeys by remember { mutableStateOf(false) }
+
+    androidx.compose.runtime.LaunchedEffect(value) {
+        val cur = slots.map { it.trim() }.filter { it.isNotEmpty() }.joinToString(",")
+        val inc = value.split(",", "\n", ";").map { it.trim() }.filter { it.isNotEmpty() }.joinToString(",")
+        if (cur != inc) {
+            slots = value.split(",", "\n", ";").map { it.trim() }.filter { it.isNotEmpty() }.ifEmpty { listOf("") }
+        }
+    }
+
+    fun emit(updated: List<String>) {
+        slots = updated
+        onValueChange(updated.map { it.trim() }.filter { it.isNotEmpty() }.joinToString(","))
+    }
+
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+        ) {
+            NeonInputLabel("$label (${slots.count { it.isNotBlank() }} คีย์)")
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                TextButton(onClick = { showKeys = !showKeys }) {
+                    Text(if (showKeys) "ซ่อน" else "แสดง", color = NeonCyan, fontSize = 12.sp)
+                }
+                OutlinedButton(
+                    onClick = { slots = slots + "" },
+                    border = BorderStroke(1.dp, NeonCyan),
+                    shape = RoundedCornerShape(8.dp),
+                    contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 10.dp, vertical = 2.dp),
+                ) {
+                    Text("+ เพิ่มช่อง", color = NeonCyan, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                }
+            }
+        }
+        slots.forEachIndexed { idx, slotVal ->
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+            ) {
+                OutlinedTextField(
+                    colors = neonFieldColors(),
+                    value = slotVal,
+                    onValueChange = { newText ->
+                        val next = slots.toMutableList()
+                        val pasted = newText.split(",", "\n", ";").map { it.trim() }
+                        if (pasted.size > 1 && pasted.any { it.isNotEmpty() }) {
+                            next.removeAt(idx)
+                            next.addAll(idx, pasted.filter { it.isNotEmpty() }.ifEmpty { listOf("") })
+                        } else {
+                            next[idx] = newText
+                        }
+                        emit(next)
+                    },
+                    singleLine = true,
+                    modifier = Modifier.weight(1f),
+                    placeholder = { Text("$placeholder #${idx + 1}", color = TxtSub, fontSize = 12.sp) },
+                    visualTransformation = if (showKeys) VisualTransformation.None else PasswordVisualTransformation(),
+                )
+                if (slots.size > 1) {
+                    OutlinedButton(
+                        onClick = {
+                            val next = slots.toMutableList().apply { removeAt(idx) }.ifEmpty { mutableListOf("") }
+                            emit(next)
+                        },
+                        border = BorderStroke(1.dp, Color(0xFFFF5C7A)),
+                        shape = RoundedCornerShape(8.dp),
+                        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+                    ) {
+                        Text("✕", color = Color(0xFFFF5C7A), fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+        }
+    }
+}
