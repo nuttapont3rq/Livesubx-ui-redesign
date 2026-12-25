@@ -708,7 +708,7 @@ class SubtitleSessionService : Service() {
                             // Keep capturing Media audio and retry on the next chunk.
                             SessionBus.setStatus(
                                 SessionBus.Status.Running,
-                                "แปลเสียงช่วงนี้ไม่สำเร็จ กำลังลองช่วงถัดไป (" + t.message.orEmpty() + ")",
+                                "แปลเสียงช่วงนี้ไม่สำเร็จ กำลังลองช่วงถัดไป (" + (t.message?.takeIf { it.isNotBlank() } ?: t::class.java.simpleName) + ")",
                             )
                             delay(750L)
                         }
@@ -834,7 +834,7 @@ class SubtitleSessionService : Service() {
             if (thai.isBlank()) source else "$source => $thai"
         }
         val cleaned = com.livetranslate.app.data.SubtitleSanitizer.cleanTranslation(
-            client.translateWithFallback(this, transcript, context).translatedText,
+            client.translateWithFallback(this, transcript, context).translatedText.replace(Regex("(?i)\\bnull\\b"), "").trim(),
         )
         recentTranscripts.addLast(transcript)
         recentTranslations.addLast(cleaned)
@@ -1123,7 +1123,7 @@ class SubtitleSessionService : Service() {
                                 Log.e(TAG, "Gemini Flash text translation failed", t)
                                 val message = getString(
                                     R.string.gemini_flash_translation_failed,
-                                    t.message.orEmpty(),
+                                    (t.message?.takeIf { it.isNotBlank() } ?: t::class.java.simpleName),
                                 )
                                 stopEverything(message, error = true)
                             }
@@ -1704,7 +1704,7 @@ class SubtitleSessionService : Service() {
         private const val RECONNECT_BASE_DELAY_MS = 1_500L
         private const val RECOGNITION_RESTART_DELAY_MS = 350L
         private const val HYBRID_CONTEXT_LINES = 10
-        private const val MAX_PENDING_CHUNKS = 4
+        private const val MAX_PENDING_CHUNKS = 2
         private const val JAPANESE_LOCALE = "ja-JP"
         private const val CHINESE_LOCALE = "zh-CN"
         const val ACTION_START = "com.livetranslate.app.action.START_SUBTITLE"

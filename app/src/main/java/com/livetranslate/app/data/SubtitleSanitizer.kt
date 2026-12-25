@@ -23,6 +23,8 @@ object SubtitleSanitizer {
     )
 
     fun cleanTranslation(raw: String): String {
+        val noNull = raw.replace(Regex("(?i)\\bnull\\b"), "").replace(Regex("\\s{2,}"), " ").trim()
+        if (noNull.isBlank()) return ""
         if (raw.isBlank()) return ""
         var t = thinkRx.replace(raw, "")
         t = emojiRx.replace(tagRx.replace(t, ""), "")

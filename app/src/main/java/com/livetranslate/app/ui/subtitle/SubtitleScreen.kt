@@ -109,6 +109,7 @@ fun SubtitleScreen(
     val activeAsrLabel = when (neonState.asrMode) {
         "sensevoice_cloud" -> "SenseVoice Cloud"
         "sensevoice_local" -> "SenseVoice Local"
+                        "gemini_direct" -> "✨ Gemini ฟังเสียงแปลตรง"
         else -> "Groq Whisper"
     }
     val activePrimaryProfile = neonState.profiles.firstOrNull { it.id == neonState.primaryProfileId }

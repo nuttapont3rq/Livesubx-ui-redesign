@@ -14,9 +14,9 @@ import java.io.ByteArrayOutputStream
 class SpeechChunker(
     private val minSpeechBytes: Int = 16_000,    // 0.5 s: shortest chunk worth transcribing
     private val minChunkBytes: Int = 24_000,     // 0.75 s
-    private val pauseBytes: Int = 12_800,         // 0.25 s of silence ends a phrase
+    private val pauseBytes: Int = 9_600,         // 0.25 s of silence ends a phrase
     private val longPauseBytes: Int = 16_000,    // 0.5 s of silence flushes short utterances
-    private val maxChunkBytes: Int = 144_000,     // 2 s hard cap
+    private val maxChunkBytes: Int = 96_000,     // 2 s hard cap
 ) {
     private val buffer = ByteArrayOutputStream()
     private var silentBytes = 0
