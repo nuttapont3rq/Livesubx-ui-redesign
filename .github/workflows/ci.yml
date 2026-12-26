@@ -62,6 +62,9 @@ jobs:
         if: github.event_name != 'workflow_dispatch' || inputs.run_tests
         run: ./gradlew :app:testDebugUnitTest --stacktrace
 
+      - name: Android lint
+        run: ./gradlew :app:lintDebug --stacktrace
+
       - name: Build debug APK
         env:
           SIGNING_KEYSTORE_PASSWORD: ${{ secrets.SIGNING_KEYSTORE_PASSWORD }}
