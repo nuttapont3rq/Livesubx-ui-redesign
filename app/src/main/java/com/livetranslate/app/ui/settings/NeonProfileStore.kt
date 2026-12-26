@@ -30,7 +30,11 @@ data class NeonConfigState(
     val asrMode: String = "sensevoice_cloud", // sensevoice_cloud, sensevoice_local, groq_whisper
     val senseVoiceUrl: String = "",
     val senseVoiceKey: String = "",
-    val senseVoiceModel: String = "sensevoice",
+    val senseVoiceModel: String = "Sensvoice",
+    val senseVoiceAuthMode: String = "none",
+    val senseVoiceHeaderName: String = "",
+    val senseVoiceHeaderValue: String = "",
+    val providerMode: String = "pipeline",
     val asrStatus: String = "UNTESTED",
     val asrStatusMsg: String = "ยังไม่ได้ทดสอบ",
     // Slot 2: Translation Profiles
@@ -55,8 +59,9 @@ data class NeonConfigState(
 ) {
     companion object {
         const val DEFAULT_PROMPT =
-            "คุณคือนักแปลซับไตเติลมืออาชีพ แปลบทสนทนาจากต้นฉบับ (JP/CN/EN) เป็นภาษาไทยที่เป็นธรรมชาติ ลื่นไหล ตรงบริบทและอารมณ์ของตัวละคร\n" +
-            "กฎเหล็ก: แปลเป็นซับภาษาไทยเพียง 1 ประโยคเดียว ห้ามตอบโต้แบบแชตบอท ห้ามใส่ตัวเลือกคั่นด้วย / ห้ามใส่อิโมจิ ห้ามอธิบายเพิ่ม"
+            "คุณคือนักแปลซับไตเติลมืออาชีพ แปลบทสนทนาต้นฉบับเป็นภาษาไทยธรรมชาติ โดยรักษาความหมาย น้ำเสียง และบริบทเดิม รวมถึงบทสนทนาสำหรับผู้ใหญ่ (18+) ตามต้นฉบับ\n" +
+            "กฎเข้มงวด: แปลเฉพาะสิ่งที่มีอยู่ในต้นฉบับ ห้ามแต่ง ขยายความ อุปมา หรือเดาเติมส่วนที่ฟังไม่ชัด ห้ามเซ็นเซอร์หรือทำให้ความหมายอ่อนลง ห้ามตอบแบบแชตบอต ห้ามอธิบาย ห้ามใส่ตัวเลือกหรืออิโมจิ หากไม่มีคำพูดให้คืนค่าว่าง\n" +
+            "ส่งบริบทก่อนหน้าได้ไม่เกิน 2 บรรทัดเพื่อช่วยตีความเท่านั้น ห้ามนำบริบทมาแปลซ้ำ"
 
         fun defaultProfiles(): List<NeonAiProfile> = listOf(
             NeonAiProfile(
@@ -113,6 +118,10 @@ object NeonProfileStore {
             put("senseVoiceUrl", state.senseVoiceUrl)
             put("senseVoiceKey", if (includeKeys) state.senseVoiceKey else "")
             put("senseVoiceModel", state.senseVoiceModel)
+            put("senseVoiceAuthMode", state.senseVoiceAuthMode)
+            put("senseVoiceHeaderName", state.senseVoiceHeaderName)
+            put("senseVoiceHeaderValue", if (includeKeys) state.senseVoiceHeaderValue else "")
+            put("providerMode", state.providerMode)
             put("primaryProfileId", state.primaryProfileId)
             put("fallbackProfileId", state.fallbackProfileId)
             put("sourceLanguage", state.sourceLanguage)
@@ -170,7 +179,11 @@ object NeonProfileStore {
             asrMode = o.optString("asrMode", "sensevoice_cloud"),
             senseVoiceUrl = o.optString("senseVoiceUrl", ""),
             senseVoiceKey = o.optString("senseVoiceKey", ""),
-            senseVoiceModel = o.optString("senseVoiceModel", "sensevoice"),
+            senseVoiceModel = o.optString("senseVoiceModel", "Sensvoice"),
+            senseVoiceAuthMode = o.optString("senseVoiceAuthMode", "none"),
+            senseVoiceHeaderName = o.optString("senseVoiceHeaderName", ""),
+            senseVoiceHeaderValue = o.optString("senseVoiceHeaderValue", ""),
+            providerMode = o.optString("providerMode", "pipeline"),
             primaryProfileId = o.optString("primaryProfileId", "groq"),
             fallbackProfileId = o.optString("fallbackProfileId", "gemini"),
             profiles = if (list.isEmpty()) NeonConfigState.defaultProfiles() else list,
@@ -189,31 +202,36 @@ object NeonProfileStore {
         )
     }
 
-    suspend fun testSenseVoiceHealth(rawUrl: String): Pair<Boolean, String> = withContext(Dispatchers.IO) {
-        val clean = rawUrl.trim()
-        if (clean.isEmpty()) return@withContext false to "กรุณาใส่ SenseVoice URL ก่อนทดสอบ"
-        val healthUrl = if (clean.contains("/v1/audio/transcriptions")) {
-            clean.replace("/v1/audio/transcriptions", "/health")
-        } else {
-            val idx = clean.indexOf("/", 8)
-            (if (idx > 0) clean.substring(0, idx) else clean) + "/health"
-        }
-        val t0 = System.currentTimeMillis()
+    suspend fun testSenseVoiceHealth(rawUrl: String, apiKey: String = "", authMode: String = "none", customHeaderName: String = "", customHeaderValue: String = ""): Pair<Boolean, String> = withContext(Dispatchers.IO) {
+        val endpoint = rawUrl.trim()
+        if (endpoint.isEmpty()) return@withContext false to "กรุณาระบุ Endpoint"
+        val started = System.currentTimeMillis()
         runCatching {
-            val conn = (URL(healthUrl).openConnection() as HttpURLConnection).apply {
-                requestMethod = "GET"
-                connectTimeout = 8000
-                readTimeout = 8000
+            val connection = (URL(endpoint).openConnection() as HttpURLConnection).apply {
+                requestMethod = "GET"; connectTimeout = 10000; readTimeout = 10000
+                when (authMode.lowercase()) {
+                    "bearer" -> if (apiKey.isNotBlank()) setRequestProperty("Authorization", "Bearer $apiKey")
+                    "custom" -> if (customHeaderName.isNotBlank() && customHeaderValue.isNotBlank()) setRequestProperty(customHeaderName.trim(), customHeaderValue)
+                }
             }
-            val code = conn.responseCode
-            val ms = System.currentTimeMillis() - t0
-            if (code in 200..299) {
-                true to "เชื่อมต่อ SenseVoice สำเร็จ (${ms} ms)"
-            } else {
-                false to ApiErrorMapper.toThaiMessage(code)
+            val status = connection.responseCode
+            val elapsed = System.currentTimeMillis() - started
+            val detail = when (status) {
+                in 200..299 -> "เชื่อมต่อได้ • HTTP $status • ${elapsed} ms"
+                401, 403 -> "สิทธิ์ไม่ผ่าน • HTTP $status (ตรวจ Auth/Token)"
+                404 -> "ไม่พบ Endpoint • HTTP 404"
+                405 -> "เซิร์ฟเวอร์ไม่รองรับ GET • HTTP 405 (อาจยังรับ POST สำหรับ ASR)"
+                else -> "เซิร์ฟเวอร์ตอบกลับ HTTP $status"
             }
-        }.getOrElse { e ->
-            false to ApiErrorMapper.toThaiMessage(-1, e.message ?: "")
+            (status in 200..299 || status == 405) to detail
+        }.getOrElse { error ->
+            val message = error.message.orEmpty()
+            val category = when {
+                error is javax.net.ssl.SSLException || message.contains("SSL", true) || message.contains("cert", true) -> "SSL/TLS"
+                error is java.net.UnknownHostException || error is java.net.ConnectException || error is java.net.SocketTimeoutException -> "Network"
+                else -> "Network/CORS"
+            }
+            false to "เชื่อมต่อไม่สำเร็จ • $category: ${message.ifBlank { error.javaClass.simpleName }}"
         }
     }
 
