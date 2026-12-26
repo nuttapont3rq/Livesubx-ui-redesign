@@ -191,8 +191,8 @@ fun SettingsScreen(
                     border = BorderStroke(1.dp, if (active) NeonViolet else BorderDim),
                     modifier = Modifier.clickable {
                         val next = when (id) {
-                            "pipeline" -> state.copy(providerMode = id, asrMode = "sensevoice_cloud")
-                            "direct_gemini" -> state.copy(providerMode = id, asrMode = "gemini_direct")
+                            "pipeline" -> state.copy(providerMode = id, asrMode = "sensevoice_cloud", primaryProfileId = state.pipelinePrimaryProfileId)
+                            "direct_gemini" -> state.copy(providerMode = id, asrMode = "gemini_direct", primaryProfileId = state.directGeminiProfileId)
                             else -> {
                                 val custom = state.profiles.firstOrNull { it.type == "custom" }
                                     ?: NeonAiProfile(
@@ -204,7 +204,8 @@ fun SettingsScreen(
                                     providerMode = id,
                                     asrMode = "sensevoice_cloud",
                                     profiles = if (state.profiles.any { it.id == custom.id }) state.profiles else state.profiles + custom,
-                                    primaryProfileId = custom.id
+                                    primaryProfileId = custom.id,
+                                    customPrimaryProfileId = custom.id
                                 )
                             }
                         }
