@@ -28,7 +28,7 @@ data class NeonAiProfile(
 data class NeonConfigState(
     // Slot 1: SenseVoice ASR
     val asrMode: String = "sensevoice_cloud", // sensevoice_cloud, sensevoice_local, groq_whisper
-    val senseVoiceUrl: String = "",
+    val senseVoiceUrl: String = "https://54-66-213-155.sslip.io/v1/audio/transcriptions",
     val senseVoiceKey: String = "",
     val senseVoiceModel: String = "Sensvoice",
     val senseVoiceAuthMode: String = "none",
@@ -177,7 +177,7 @@ object NeonProfileStore {
         }
         return NeonConfigState(
             asrMode = o.optString("asrMode", "sensevoice_cloud"),
-            senseVoiceUrl = o.optString("senseVoiceUrl", ""),
+            senseVoiceUrl = o.optString("senseVoiceUrl", "https://54-66-213-155.sslip.io/v1/audio/transcriptions"),
             senseVoiceKey = o.optString("senseVoiceKey", ""),
             senseVoiceModel = o.optString("senseVoiceModel", "Sensvoice"),
             senseVoiceAuthMode = o.optString("senseVoiceAuthMode", "none"),
