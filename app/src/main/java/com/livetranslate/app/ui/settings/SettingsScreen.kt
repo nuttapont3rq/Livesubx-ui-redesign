@@ -1039,6 +1039,7 @@ private fun MultiApiKeyField(
     value: String,
     onValueChange: (String) -> Unit,
     placeholder: String = "วาง API Key ที่นี่",
+    enabled: Boolean = true,
 ) {
     var slots by remember {
         mutableStateOf(
@@ -1068,11 +1069,12 @@ private fun MultiApiKeyField(
         ) {
             NeonInputLabel("$label (${slots.count { it.isNotBlank() }} คีย์)")
             Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                TextButton(onClick = { showKeys = !showKeys }) {
+                TextButton(onClick = { showKeys = !showKeys }, enabled = enabled) {
                     Text(if (showKeys) "ซ่อน" else "แสดง", color = NeonCyan, fontSize = 12.sp)
                 }
                 OutlinedButton(
                     onClick = { slots = slots + "" },
+                    enabled = enabled,
                     border = BorderStroke(1.dp, NeonCyan),
                     shape = RoundedCornerShape(8.dp),
                     contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 10.dp, vertical = 2.dp),
@@ -1102,6 +1104,7 @@ private fun MultiApiKeyField(
                         emit(next)
                     },
                     singleLine = true,
+                    enabled = enabled,
                     modifier = Modifier.weight(1f),
                     placeholder = { Text("$placeholder #${idx + 1}", color = TxtSub, fontSize = 12.sp) },
                     visualTransformation = if (showKeys) VisualTransformation.None else PasswordVisualTransformation(),
