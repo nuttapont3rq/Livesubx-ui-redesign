@@ -60,6 +60,7 @@ fun SettingsScreen(
     var state by remember { mutableStateOf(NeonProfileStore.load(context)) }
     var selectedTab by remember { mutableStateOf(0) }
     var testingId by remember { mutableStateOf<String?>(null) }
+    var asrEditing by remember { mutableStateOf(!NeonProfileStore.isSaved(context)) }
     var editingProfile by remember { mutableStateOf<NeonAiProfile?>(null) }
     var showResetPromptDialog by remember { mutableStateOf(false) }
     var showImportJsonDialog by remember { mutableStateOf(false) }
@@ -330,7 +331,7 @@ fun SettingsScreen(
                             var modelInput by remember(state.senseVoiceModel) { mutableStateOf(state.senseVoiceModel) }
                             var showAsrKey by remember { mutableStateOf(false) }
 
-                            NeonInputLabel("🌐 SenseVoice Cloud Endpoint URL")
+                            NeonInputLabel("🌐 Sensvoice Endpoint URL")
                             OutlinedTextField(colors = neonFieldColors(), 
                                 value = urlInput,
                                 onValueChange = { urlInput = it },
