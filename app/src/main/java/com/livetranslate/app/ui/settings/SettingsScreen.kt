@@ -394,6 +394,7 @@ fun SettingsScreen(
                                             senseVoiceKey = keyInput.trim(),
                                             senseVoiceModel = modelInput.trim().ifEmpty { "Sensvoice" }
                                         ))
+                                        asrEditing = false
                                         Toast.makeText(context, "บันทึก SenseVoice แล้ว", Toast.LENGTH_SHORT).show()
                                     },
                                     modifier = Modifier.weight(1f),
