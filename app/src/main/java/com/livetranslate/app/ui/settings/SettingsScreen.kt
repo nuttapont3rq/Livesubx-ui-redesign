@@ -189,7 +189,25 @@ fun SettingsScreen(
                     color = if (active) NeonViolet.copy(alpha = 0.2f) else BgCard,
                     border = BorderStroke(1.dp, if (active) NeonViolet else BorderDim),
                     modifier = Modifier.clickable {
-                        persist(state.copy(providerMode = id))
+                        val next = when (id) {
+                            "pipeline" -> state.copy(providerMode = id, asrMode = "sensevoice_cloud")
+                            "direct_gemini" -> state.copy(providerMode = id, asrMode = "gemini_direct")
+                            else -> {
+                                val custom = state.profiles.firstOrNull { it.type == "custom" }
+                                    ?: NeonAiProfile(
+                                        id = "custom-${UUID.randomUUID().toString().take(8)}",
+                                        name = "Custom Provider", type = "custom",
+                                        baseUrl = "", model = "", apiKey = ""
+                                    )
+                                state.copy(
+                                    providerMode = id,
+                                    asrMode = "sensevoice_cloud",
+                                    profiles = if (state.profiles.any { it.id == custom.id }) state.profiles else state.profiles + custom,
+                                    primaryProfileId = custom.id
+                                )
+                            }
+                        }
+                        persist(next)
                         selectedTab = if (id == "pipeline") 0 else 1
                     }
                 ) {
@@ -812,36 +830,39 @@ fun SettingsScreen(
                 }
             },
             confirmButton = {
-                Button(
-                    onClick = {
-                        val updatedProf = prof.copy(
-                            name = name.trim().ifEmpty { prof.name },
-                            baseUrl = baseUrl.trim(),
-                            model = model.trim(),
-                            apiKey = apiKey.trim()
-                        )
-                        val newList = state.profiles.map { if (it.id == prof.id) updatedProf else it }
-                        val newState = state.copy(
-                            profiles = newList,
-                            primaryProfileId = if (setAsPrimary) prof.id else state.primaryProfileId,
-                            fallbackProfileId = if (setAsFallback) prof.id else state.fallbackProfileId
-                        )
-                        persist(newState)
-                        testingId = prof.id
-                        scope.launch {
-                            val (ok, msg) = NeonProfileStore.testAiProfile(updatedProf)
-                            localStatus = (if (ok) "OK" else "ERROR") to msg
-                            val afterTest = newState.profiles.map {
-                                if (it.id == prof.id) it.copy(status = localStatus.first, statusMessage = msg) else it
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    TextButton(
+                        onClick = {
+                            testingId = prof.id
+                            scope.launch {
+                                val candidate = prof.copy(
+                                    name = name.trim().ifEmpty { prof.name },
+                                    baseUrl = baseUrl.trim(), model = model.trim(), apiKey = apiKey.trim()
+                                )
+                                val (ok, msg) = NeonProfileStore.testAiProfile(candidate)
+                                localStatus = (if (ok) "OK" else "ERROR") to msg
+                                testingId = null
                             }
-                            persist(newState.copy(profiles = afterTest))
-                            testingId = null
-                        }
-                    },
-                    enabled = testingId == null,
-                    colors = ButtonDefaults.buttonColors(containerColor = NeonCyan, contentColor = Color(0xFF041016))
-                ) {
-                    Text(if (testingId == prof.id) "กำลังทดสอบ..." else "บันทึกและทดสอบ", fontWeight = FontWeight.Bold)
+                        },
+                        enabled = testingId == null
+                    ) { Text(if (testingId == prof.id) "กำลังทดสอบ" else "ทดสอบ", color = NeonCyan) }
+                    Button(
+                        onClick = {
+                            val updatedProf = prof.copy(
+                                name = name.trim().ifEmpty { prof.name },
+                                baseUrl = baseUrl.trim(), model = model.trim(), apiKey = apiKey.trim()
+                            )
+                            val newList = state.profiles.map { if (it.id == prof.id) updatedProf else it }
+                            persist(state.copy(
+                                profiles = newList,
+                                primaryProfileId = if (setAsPrimary) prof.id else state.primaryProfileId,
+                                fallbackProfileId = if (setAsFallback) prof.id else state.fallbackProfileId
+                            ))
+                            editingProfile = null
+                            Toast.makeText(context, "บันทึกโปรไฟล์แล้ว", Toast.LENGTH_SHORT).show()
+                        },
+                        colors = ButtonDefaults.buttonColors(containerColor = NeonCyan, contentColor = Color(0xFF041016))
+                    ) { Text("บันทึก", fontWeight = FontWeight.Bold) }
                 }
             },
             dismissButton = {
