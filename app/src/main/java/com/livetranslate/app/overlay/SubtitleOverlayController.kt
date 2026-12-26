@@ -106,6 +106,13 @@ class SubtitleOverlayController(
         (rootView?.background as? android.graphics.drawable.GradientDrawable)?.setColor(android.graphics.Color.argb((a * 255).toInt(), 12, 16, 24))
     }
     private var statusDot: View? = null
+    private val stylePrefs by lazy { context.getSharedPreferences("overlay_style_prefs", Context.MODE_PRIVATE) }
+    private var customTextColor: Int = Color.WHITE
+    private var customBgColor: Int = Color.rgb(12, 16, 24)
+    private var typewriterTarget: String = ""
+    private var typewriterShown: String = ""
+    private var typewriterRunnable: Runnable? = null
+    private var idleClearRunnable: Runnable? = null
     private var touchThroughLocked: Boolean = false
     private var minimizedToBubble: Boolean = false
     private var savedExpandedBounds: IntArray? = null // [x, y, w, h]
@@ -158,6 +165,8 @@ class SubtitleOverlayController(
             return
         }
         settings = initial
+        customTextColor = stylePrefs.getInt("text_color", Color.WHITE)
+        customBgColor = stylePrefs.getInt("bg_color", Color.rgb(12, 16, 24))
         lastOrientation = context.resources.configuration.orientation
 
         val (screenW, screenH, density) = screenMetrics()
@@ -567,7 +576,11 @@ class SubtitleOverlayController(
                 shortSide = max(shortSide, min(b.width(), b.height()))
             }
         }
-        val landscape = res.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+        @Suppress("DEPRECATION")
+        val rot = windowManager.defaultDisplay.rotation
+        val landscape = rot == android.view.Surface.ROTATION_90 ||
+            rot == android.view.Surface.ROTATION_270 ||
+            res.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
         return if (landscape) Triple(longSide, shortSide, density) else Triple(shortSide, longSide, density)
     }
 
@@ -688,7 +701,7 @@ class SubtitleOverlayController(
             label: String,
             sizeSp: Float,
             description: String,
-            tint: Int = Color.argb(46, 255, 255, 255),
+            tint: Int = Color.TRANSPARENT,
             onClick: (TextView) -> Unit,
         ): TextView = TextView(context).apply {
             val size = (32 * density).roundToInt()
@@ -700,15 +713,15 @@ class SubtitleOverlayController(
             textSize = sizeSp
             typeface = Typeface.DEFAULT_BOLD
             setTextColor(Color.WHITE)
+            setShadowLayer(4f, 0f, 1f, Color.argb(210, 0, 0, 0))
             gravity = Gravity.CENTER
             includeFontPadding = false
             val buttonShape = GradientDrawable().apply {
                 shape = GradientDrawable.OVAL
                 setColor(tint)
-                setStroke(max(1, (1 * density).roundToInt()), Color.argb(42, 255, 255, 255))
             }
             background = RippleDrawable(
-                ColorStateList.valueOf(Color.argb(72, 255, 255, 255)),
+                ColorStateList.valueOf(Color.argb(60, 255, 255, 255)),
                 buttonShape,
                 null,
             )
@@ -734,33 +747,25 @@ class SubtitleOverlayController(
         statusDot = dot
         strip.addView(dot)
 
-        // Drag zone fills the space between left-side controls and quick settings.
+        // Transparent drag zone (no --- pill)
         val dragZone = FrameLayout(context).apply {
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f)
         }
-        dragZone.addView(View(context).apply {
-            val w = (30 * density).roundToInt()
-            val h = (4 * density).roundToInt()
-            layoutParams = FrameLayout.LayoutParams(w, h, Gravity.CENTER)
-            background = GradientDrawable().apply {
-                cornerRadius = 2 * density
-                setColor(Color.argb(130, 255, 255, 255))
-            }
-        })
         strip.addView(dragZone)
 
-        // Control bar is kept minimal: lock, restart, close (close stays rightmost).
-        val lockBtn = roundButton(
-            "🔒", 16f,
-            "ล็อกหน้าต่างแบบกดทะลุ (ปลดล็อกได้จากแถบแจ้งเตือน)",
-            tint = Color.argb(72, 255, 193, 7),
-        ) { setTouchThroughLocked(true) }
-        strip.addView(lockBtn)
+        // Transparent right controls: Settings (⚙) -> Restart (↻) -> Close (×)
+        val tuneBtn = roundButton(
+            "⚙", 16f,
+            "ตั้งค่าขนาดและสีซับ",
+            tint = Color.TRANSPARENT,
+        ) { toggleSettingsPanel(density) }
+        tuneButton = tuneBtn
+        strip.addView(tuneBtn)
 
         val restart = roundButton(
-            "↻", 16f,
+            "↻", 17f,
             "เริ่มการแปลใหม่ทันที (กดค้างเพื่อรีสตาร์ทแอป)",
-            tint = Color.argb(170, 42, 112, 230),
+            tint = Color.TRANSPARENT,
         ) { onRestartRequested() }.apply {
             setOnLongClickListener {
                 suppressNextToggle = true
@@ -771,8 +776,8 @@ class SubtitleOverlayController(
         strip.addView(restart)
 
         val close = roundButton(
-            "×", 16f, context.getString(R.string.overlay_close),
-            tint = Color.argb(150, 220, 60, 60),
+            "×", 18f, context.getString(R.string.overlay_close),
+            tint = Color.TRANSPARENT,
         ) { onCloseRequested() }
         closeButton = close
         strip.addView(close)
@@ -1030,6 +1035,48 @@ class SubtitleOverlayController(
             current.copy(backgroundAlpha = progress / 100f)
         }
 
+        fun addColorRow(label: String, colors: List<Int>, isText: Boolean) {
+            val row = LinearLayout(context).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    dp(30),
+                ).apply { topMargin = dp(2) }
+            }
+            row.addView(TextView(context).apply {
+                text = label
+                textSize = 11f
+                setTextColor(Color.argb(225, 255, 255, 255))
+                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+            })
+            colors.forEach { c ->
+                row.addView(View(context).apply {
+                    val sz = dp(20)
+                    layoutParams = LinearLayout.LayoutParams(sz, sz).apply { marginStart = dp(6) }
+                    background = GradientDrawable().apply {
+                        shape = GradientDrawable.OVAL
+                        setColor(c)
+                        setStroke(max(1, dp(1)), Color.argb(160, 255, 255, 255))
+                    }
+                    setOnClickListener {
+                        suppressNextToggle = true
+                        if (isText) {
+                            customTextColor = c
+                            stylePrefs.edit().putInt("text_color", c).apply()
+                        } else {
+                            customBgColor = c
+                            stylePrefs.edit().putInt("bg_color", c).apply()
+                        }
+                        applySettingsToViews()
+                    }
+                })
+            }
+            panel.addView(row)
+        }
+        addColorRow("สีตัวอักษร", listOf(Color.WHITE, Color.rgb(255, 224, 130), Color.rgb(128, 216, 255), Color.rgb(167, 243, 208), Color.rgb(249, 168, 212)), true)
+        addColorRow("สีพื้นหลัง", listOf(Color.BLACK, Color.rgb(12, 16, 24), Color.rgb(30, 41, 59), Color.rgb(15, 23, 42), Color.rgb(30, 27, 75)), false)
+
         bilingualToggle = Switch(context).apply {
             text = "แสดงต้นฉบับคู่กับคำแปล"
             textSize = 11f
@@ -1141,7 +1188,7 @@ class SubtitleOverlayController(
 
     private fun updateTuneButtonState() {
         (tuneButton?.background as? GradientDrawable)?.setColor(
-            if (settingsPanelOpen) Color.rgb(52, 130, 255) else Color.argb(46, 255, 255, 255),
+            if (settingsPanelOpen) Color.argb(72, 56, 189, 248) else Color.TRANSPARENT,
         )
     }
 
@@ -1413,7 +1460,11 @@ class SubtitleOverlayController(
 
     private fun applySettingsToViews() {
         val alpha = (settings.backgroundAlpha * 255).toInt().coerceIn(0, 242)
-        (rootView?.background as? GradientDrawable)?.setColor(Color.argb(alpha, 0, 0, 0))
+        (rootView?.background as? GradientDrawable)?.setColor(
+            Color.argb(alpha, Color.red(customBgColor), Color.green(customBgColor), Color.blue(customBgColor))
+        )
+        outputView?.setTextColor(customTextColor)
+        outputView?.setShadowLayer(4f, 0f, 1.5f, Color.argb(230, 0, 0, 0))
         inputView?.setTextSize(TypedValue.COMPLEX_UNIT_SP, settings.fontSizeSp * 0.9f)
         outputView?.setTextSize(TypedValue.COMPLEX_UNIT_SP, settings.fontSizeSp)
         inputView?.setShadowLayer(4f, 0f, 2f, Color.argb(210, 0, 0, 0))
@@ -1434,9 +1485,52 @@ class SubtitleOverlayController(
         }
         if (outTv != null) {
             val next = outputText.ifBlank { "…" }
-            if (outTv.text?.toString() != next) {
+            fun isThaiMark(ch: Char): Boolean {
+                val code = ch.code
+                return code == 0x0E31 || (code in 0x0E34..0x0E3A) || (code in 0x0E47..0x0E4E)
+            }
+            if (next == "…") {
+                typewriterRunnable?.let { controlsHandler.removeCallbacks(it) }
+                idleClearRunnable?.let { controlsHandler.removeCallbacks(it) }
+                typewriterTarget = next
+                typewriterShown = next
                 outTv.text = next
-                scheduleLineScroll(outTv, outputScroll, isInput = false)
+            } else if (next != typewriterTarget) {
+                typewriterRunnable?.let { controlsHandler.removeCallbacks(it) }
+                idleClearRunnable?.let { controlsHandler.removeCallbacks(it) }
+                val startIdx = if (typewriterShown.isNotEmpty() && next.startsWith(typewriterShown)) {
+                    typewriterShown.length
+                } else {
+                    0
+                }
+                typewriterTarget = next
+                var idx = startIdx
+                val step = max(3, (next.length - startIdx + 7) / 8)
+                val runner = object : Runnable {
+                    override fun run() {
+                        if (outputView == null) return
+                        idx = min(next.length, idx + step)
+                        while (idx < next.length && isThaiMark(next[idx])) idx++
+                        typewriterShown = next.substring(0, idx)
+                        outTv.text = typewriterShown
+                        scheduleLineScroll(outTv, outputScroll, isInput = false)
+                        if (idx < next.length) {
+                            controlsHandler.postDelayed(this, 22L)
+                        }
+                    }
+                }
+                typewriterRunnable = runner
+                controlsHandler.post(runner)
+
+                val clearTask = Runnable {
+                    if (outputView == null) return@Runnable
+                    typewriterRunnable?.let { controlsHandler.removeCallbacks(it) }
+                    typewriterTarget = ""
+                    typewriterShown = ""
+                    outTv.text = ""
+                }
+                idleClearRunnable = clearTask
+                controlsHandler.postDelayed(clearTask, 4500L)
             }
         }
     }
