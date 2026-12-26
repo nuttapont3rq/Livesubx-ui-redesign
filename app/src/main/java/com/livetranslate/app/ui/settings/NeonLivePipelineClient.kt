@@ -116,7 +116,7 @@ object NeonLivePipelineClient {
         val body = org.json.JSONObject()
             .put("systemInstruction", org.json.JSONObject().put("parts", org.json.JSONArray().put(org.json.JSONObject().put("text", sys))))
             .put("contents", org.json.JSONArray().put(org.json.JSONObject().put("role", "user").put("parts", parts)))
-            .put("generationConfig", org.json.JSONObject().put("temperature", 0.35))
+            .put("generationConfig", org.json.JSONObject().put("temperature", 0.1))
             .put("safetySettings", safety)
 
         var lastErr: Exception? = null
