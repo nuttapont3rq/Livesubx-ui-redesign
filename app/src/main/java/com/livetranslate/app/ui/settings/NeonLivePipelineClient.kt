@@ -97,7 +97,7 @@ object NeonLivePipelineClient {
         val b64 = android.util.Base64.encodeToString(wavBytes, android.util.Base64.NO_WRAP)
         val sys = buildSystemPrompt(cfg)
         val ctx = if (previousLines.isNotEmpty()) {
-            "บริบทก่อนหน้า:\n" + previousLines.joinToString("\n") { "- $it" } + "\n\n"
+            "บริบทก่อนหน้า:\n" + previousLines.takeLast(2).joinToString("\n") { "- ${it.take(240)}" } + "\n\n"
         } else ""
         val prompt = ctx + "ฟังเสียงพูดภาษาญี่ปุ่นในไฟล์นี้แล้วแปลเป็นซับไตเติลภาษาไทย 1 บรรทัดที่เป็นธรรมชาติ (ถ้าไม่มีเสียงพูดให้ตอบว่างเปล่า ห้ามตอบโต้):"
         val safety = org.json.JSONArray().apply {
@@ -150,13 +150,14 @@ object NeonLivePipelineClient {
     private fun buildSystemPrompt(cfg: NeonConfigState): String = buildString {
         append(cfg.customPrompt.ifBlank { NeonConfigState.DEFAULT_PROMPT })
         if (cfg.systemMemory.isNotBlank()) append("\n\n[System Memory / ข้อมูลประจำเรื่อง]\n").append(cfg.systemMemory.trim())
-        append("\n\n[กฎเหล็กซับไตเติล] คุณคือเครื่องแปลซับไตเติล (ไม่ใช่แชตบอท) แปลเฉพาะข้อความในแท็ก <subtitle> เป็นซับภาษาไทยที่กระชับเพียง 1 ประโยคเดียว ห้ามตอบโต้ ห้ามถามกลับ ห้ามเสนอหลายตัวเลือกคั่นด้วย / ห้ามใส่อิโมจิ ห้ามใส่ <think> หรือคำอธิบาย")
+        append("\n\n[Strict anti-hallucination / 18+] แปลเฉพาะความหมายที่ปรากฏในต้นฉบับ รักษาน้ำเสียงและบริบทผู้ใหญ่ตามจริง ห้ามแต่ง ขยาย อุปมา เซ็นเซอร์ หรือบิดความหมาย ห้ามเดาคำที่ฟังไม่ชัด หากไม่เข้าใจให้เว้น ไม่เติมเอง ห้ามตอบแบบแชตบอตหรืออธิบาย")
     }
 
     private fun buildUserPayload(currentLine: String, previousLines: List<String>): String = buildString {
-        if (previousLines.isNotEmpty()) {
-            append("[บริบทก่อนหน้า — อ้างอิงความต่อเนื่องและสรรพนามเท่านั้น ห้ามแปลซ้ำ]\n")
-            previousLines.forEach { append("- ").append(it).append('\n') }
+        val context = previousLines.takeLast(2).map { it.take(240) }
+        if (context.isNotEmpty()) {
+            append("[บริบทก่อนหน้า — ใช้อ้างอิงเท่านั้น ห้ามแปลซ้ำ]\n")
+            context.forEach { append("- ").append(it).append('\n') }
             append('\n')
         }
         append("แปลเฉพาะข้อความในแท็กนี้เป็นซับไตเติลภาษาไทย 1 บรรทัด (ห้ามตอบโต้):\n<subtitle>\n")
@@ -189,7 +190,7 @@ object NeonLivePipelineClient {
             val body = JSONObject().apply {
                 put("systemInstruction", JSONObject().put("parts", JSONArray().put(JSONObject().put("text", sys))))
                 put("contents", JSONArray().put(JSONObject().put("role", "user").put("parts", JSONArray().put(JSONObject().put("text", user)))))
-                put("generationConfig", JSONObject().put("temperature", 0.35))
+                put("generationConfig", JSONObject().put("temperature", 0.1))
                 put("safetySettings", safety)
             }
             val (code, resp) = postJson(url, null, body.toString())
@@ -202,7 +203,7 @@ object NeonLivePipelineClient {
             val endpoint = if (base.endsWith("/chat/completions")) base else "$base/chat/completions"
             val model = profile.model.trim().ifEmpty { "qwen/qwen3.8-27b" }
             val body = JSONObject().apply {
-                put("model", model); put("temperature", 0.35); put("max_tokens", 350)
+                put("model", model); put("temperature", 0.1); put("max_tokens", 350)
                 val lower = model.lowercase()
                 if (lower.contains("qwen3.8") || lower.contains("qwen3.6")) put("reasoning_effort", "none")
                 else if (lower.contains("qwen3")) put("reasoning_format", "hidden")
