@@ -105,6 +105,15 @@ class SubtitleSessionService : Service() {
     /** Last few source-language lines, sent to Gemini as translation context (hybrid mode). */
     private val recentTranscripts = ArrayDeque<String>()
     private val recentTranslations = ArrayDeque<String>()
+
+    private fun normalizeForDedup(text: String): String =
+        text.trim().lowercase().replace(Regex("[\\s\\p{Punct}。、！？…・]+"), "")
+
+    private fun isDuplicateRecent(queue: Collection<String>, candidate: String): Boolean {
+        val norm = normalizeForDedup(candidate)
+        if (norm.isEmpty()) return true
+        return queue.toList().takeLast(2).any { normalizeForDedup(it) == norm }
+    }
     private var groqWhisperKeyIndex = 0
     private var recognitionIntent: Intent? = null
     private var recognitionRestartPending = false
@@ -785,8 +794,10 @@ class SubtitleSessionService : Service() {
             val wav = com.livetranslate.app.audio.WavEncoder.pcm16Mono(pcm, 16_000)
             val tr = client.translateAudioWithGemini(this, wav, recentTranslations.toList())
             if (tr.isNotBlank()) {
-                recentTranslations.addLast(tr)
-                while (recentTranslations.size > 10) recentTranslations.removeFirst()
+                if (!isDuplicateRecent(recentTranslations, tr)) {
+                    recentTranslations.addLast(tr)
+                    while (recentTranslations.size > 10) recentTranslations.removeFirst()
+                }
             }
             return tr
         }
@@ -836,10 +847,12 @@ class SubtitleSessionService : Service() {
         val cleaned = com.livetranslate.app.data.SubtitleSanitizer.cleanTranslation(
             client.translateWithFallback(this, transcript, context).translatedText.replace(Regex("(?i)\\bnull\\b"), "").trim(),
         )
-        recentTranscripts.addLast(transcript)
-        recentTranslations.addLast(cleaned)
-        while (recentTranscripts.size > HYBRID_CONTEXT_LINES) recentTranscripts.removeFirst()
-        while (recentTranslations.size > HYBRID_CONTEXT_LINES) recentTranslations.removeFirst()
+        if (!isDuplicateRecent(recentTranscripts, transcript) && !isDuplicateRecent(recentTranslations, cleaned)) {
+            recentTranscripts.addLast(transcript)
+            recentTranslations.addLast(cleaned)
+            while (recentTranscripts.size > HYBRID_CONTEXT_LINES) recentTranscripts.removeFirst()
+            while (recentTranslations.size > HYBRID_CONTEXT_LINES) recentTranslations.removeFirst()
+        }
         return cleaned
     }
 
@@ -935,12 +948,14 @@ class SubtitleSessionService : Service() {
             inputChars = transcript.length + translationInstructions.length,
             outputChars = translated.length,
         )
-        recentTranscripts.addLast(transcript)
+        if (!isDuplicateRecent(recentTranscripts, transcript) && (!translationAccepted || !isDuplicateRecent(recentTranslations, translated))) {
+            recentTranscripts.addLast(transcript)
         // Never feed a wrong-language model response back as translation context.
         // Keep the source/translation deques aligned with an empty translation slot.
-        recentTranslations.addLast(if (translationAccepted) translated else "")
-        while (recentTranscripts.size > HYBRID_CONTEXT_LINES) recentTranscripts.removeFirst()
-        while (recentTranslations.size > HYBRID_CONTEXT_LINES) recentTranslations.removeFirst()
+            recentTranslations.addLast(if (translationAccepted) translated else "")
+            while (recentTranscripts.size > HYBRID_CONTEXT_LINES) recentTranscripts.removeFirst()
+            while (recentTranslations.size > HYBRID_CONTEXT_LINES) recentTranslations.removeFirst()
+        }
         publishCaptionUpdate(inputChanged = true, outputChanged = false)
         return translated
     }
@@ -1061,10 +1076,12 @@ class SubtitleSessionService : Service() {
                 useGeminiText -> "gemini-text"
                 else -> "groq-chat"
             })
-        recentTranscripts.addLast(transcript)
-        recentTranslations.addLast(translated)
-        while (recentTranscripts.size > HYBRID_CONTEXT_LINES) recentTranscripts.removeFirst()
-        while (recentTranslations.size > HYBRID_CONTEXT_LINES) recentTranslations.removeFirst()
+        if (!isDuplicateRecent(recentTranscripts, transcript) && !isDuplicateRecent(recentTranslations, translated)) {
+            recentTranscripts.addLast(transcript)
+            recentTranslations.addLast(translated)
+            while (recentTranscripts.size > HYBRID_CONTEXT_LINES) recentTranscripts.removeFirst()
+            while (recentTranslations.size > HYBRID_CONTEXT_LINES) recentTranslations.removeFirst()
+        }
         // Show the source line too (visible when bilingual captions are on).
         appendTranscript(accumulatedInput, transcript)
         appendFull(fullInput, transcript)
@@ -1372,7 +1389,7 @@ class SubtitleSessionService : Service() {
         }
         if (samples == 0) return false
         val rms = kotlin.math.sqrt(sumSquares / samples)
-        return rms >= 120.0 || peak >= 450
+        return rms >= 260.0 || peak >= 900
     }
 
     private fun appendTranscript(buffer: StringBuilder, chunk: String) {
