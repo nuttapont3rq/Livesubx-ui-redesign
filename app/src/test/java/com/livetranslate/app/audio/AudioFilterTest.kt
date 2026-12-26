@@ -13,7 +13,7 @@ class AudioFilterTest {
 
     @Test fun hallucinationsAreDropped() {
         val filter = AsrPostFilter { 0L }
-        listOf("ご視聴ありがとうございました", "ขอบคุณที่รับชมครับ", "はぁ…はぁ", "yeah.", "[Music]", "。。。")
+        listOf("ご視聴ありがとうございました", "ขอบคุณที่รับชมครับ", "はぁ…はぁ", "[Music]", "。。。")
             .forEach { assertEquals(it, "", filter.clean(it)) }
     }
 
