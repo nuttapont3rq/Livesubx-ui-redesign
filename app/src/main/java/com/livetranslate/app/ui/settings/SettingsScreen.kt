@@ -336,6 +336,7 @@ fun SettingsScreen(
                                 value = urlInput,
                                 onValueChange = { urlInput = it },
                                 singleLine = true,
+                                enabled = asrEditing,
                                 modifier = Modifier.fillMaxWidth(),
                                 placeholder = { Text("https://your-sensevoice-server/v1/audio/transcriptions", color = TxtSub, fontSize = 12.sp) }
                             )
@@ -344,7 +345,8 @@ fun SettingsScreen(
                                 label = "🔑 SenseVoice API Key",
                                 value = keyInput,
                                 onValueChange = { keyInput = it },
-                                placeholder = "SenseVoice Key",
+                                placeholder = "Sensvoice Key",
+                                enabled = asrEditing,
                             )
                             Spacer(Modifier.height(8.dp))
                             NeonInputLabel("การยืนยันตัวตนของโฮสต์")
@@ -374,6 +376,7 @@ fun SettingsScreen(
                                 value = modelInput,
                                 onValueChange = { modelInput = it },
                                 singleLine = true,
+                                enabled = asrEditing,
                                 modifier = Modifier.fillMaxWidth(),
                                 placeholder = { Text("sensevoice", color = TxtSub) }
                             )
@@ -382,7 +385,8 @@ fun SettingsScreen(
                             StatusPill(state.asrStatus, state.asrStatusMsg)
                             Spacer(Modifier.height(10.dp))
 
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                OutlinedButton(onClick = { asrEditing = true }, modifier = Modifier.weight(0.7f)) { Text("แก้ไข", color = TxtMain) }
                                 OutlinedButton(
                                     onClick = {
                                         persist(state.copy(
