@@ -109,10 +109,6 @@ class SubtitleOverlayController(
     private val stylePrefs by lazy { context.getSharedPreferences("overlay_style_prefs", Context.MODE_PRIVATE) }
     private var customTextColor: Int = Color.WHITE
     private var customBgColor: Int = Color.rgb(12, 16, 24)
-    private var typewriterTarget: String = ""
-    private var typewriterShown: String = ""
-    private var typewriterRunnable: Runnable? = null
-    private var idleClearRunnable: Runnable? = null
     private var touchThroughLocked: Boolean = false
     private var minimizedToBubble: Boolean = false
     private var savedExpandedBounds: IntArray? = null // [x, y, w, h]
@@ -343,16 +339,7 @@ class SubtitleOverlayController(
     }
 
     fun showInterimTranscript(interimText: String) {
-        val _rawSub = interimText
-        val interimText = com.livetranslate.app.data.SubtitleSanitizer.cleanTranslation(_rawSub)
-        if (_rawSub.isNotBlank() && interimText.isEmpty()) return
-
-        if (minimizedToBubble || interimText.isBlank()) return
-        outputView?.apply {
-            alpha = 0.70f
-            setTypeface(typeface, android.graphics.Typeface.ITALIC)
-            text = interimText
-        }
+        // Keep Thai subtitle box clean; do not overwrite with raw interim ASR text.
     }
 
     fun updateTranscripts(input: String?, output: String?) {
@@ -1485,52 +1472,9 @@ class SubtitleOverlayController(
         }
         if (outTv != null) {
             val next = outputText.ifBlank { "…" }
-            fun isThaiMark(ch: Char): Boolean {
-                val code = ch.code
-                return code == 0x0E31 || (code in 0x0E34..0x0E3A) || (code in 0x0E47..0x0E4E)
-            }
-            if (next == "…") {
-                typewriterRunnable?.let { controlsHandler.removeCallbacks(it) }
-                idleClearRunnable?.let { controlsHandler.removeCallbacks(it) }
-                typewriterTarget = next
-                typewriterShown = next
+            if (outTv.text?.toString() != next) {
                 outTv.text = next
-            } else if (next != typewriterTarget) {
-                typewriterRunnable?.let { controlsHandler.removeCallbacks(it) }
-                idleClearRunnable?.let { controlsHandler.removeCallbacks(it) }
-                val startIdx = if (typewriterShown.isNotEmpty() && next.startsWith(typewriterShown)) {
-                    typewriterShown.length
-                } else {
-                    0
-                }
-                typewriterTarget = next
-                var idx = startIdx
-                val step = max(3, (next.length - startIdx + 7) / 8)
-                val runner = object : Runnable {
-                    override fun run() {
-                        if (outputView == null) return
-                        idx = min(next.length, idx + step)
-                        while (idx < next.length && isThaiMark(next[idx])) idx++
-                        typewriterShown = next.substring(0, idx)
-                        outTv.text = typewriterShown
-                        scheduleLineScroll(outTv, outputScroll, isInput = false)
-                        if (idx < next.length) {
-                            controlsHandler.postDelayed(this, 22L)
-                        }
-                    }
-                }
-                typewriterRunnable = runner
-                controlsHandler.post(runner)
-
-                val clearTask = Runnable {
-                    if (outputView == null) return@Runnable
-                    typewriterRunnable?.let { controlsHandler.removeCallbacks(it) }
-                    typewriterTarget = ""
-                    typewriterShown = ""
-                    outTv.text = ""
-                }
-                idleClearRunnable = clearTask
-                controlsHandler.postDelayed(clearTask, 4500L)
+                scheduleLineScroll(outTv, outputScroll, isInput = false)
             }
         }
     }
