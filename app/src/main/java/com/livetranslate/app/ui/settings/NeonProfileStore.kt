@@ -17,7 +17,7 @@ import java.util.UUID
 data class NeonAiProfile(
     val id: String,
     val name: String,
-    val type: String, // "groq", "gemini", "nvidia", "custom"
+    val type: String, // "bedrock", "groq", "gemini", "nvidia", "custom"
     val baseUrl: String,
     val model: String,
     val apiKey: String,
@@ -27,15 +27,15 @@ data class NeonAiProfile(
 
 data class NeonConfigState(
     // Slot 1: SenseVoice ASR
-    val asrMode: String = "sensevoice_cloud", // sensevoice_cloud, sensevoice_local, groq_whisper
+    val asrMode: String = "sensevoice_cloud", // sensevoice_cloud, gemini_direct, groq_whisper
     val senseVoiceUrl: String = "",
     val senseVoiceKey: String = "",
     val senseVoiceModel: String = "sensevoice",
     val asrStatus: String = "UNTESTED",
     val asrStatusMsg: String = "ยังไม่ได้ทดสอบ",
     // Slot 2: Translation Profiles
-    val primaryProfileId: String = "groq",
-    val fallbackProfileId: String = "gemini",
+    val primaryProfileId: String = "gemini",
+    val fallbackProfileId: String = "bedrock_qwen",
     val profiles: List<NeonAiProfile> = defaultProfiles(),
     // Slot 3: Language & Prompt
     val sourceLanguage: String = "auto",
@@ -60,19 +60,35 @@ data class NeonConfigState(
 
         fun defaultProfiles(): List<NeonAiProfile> = listOf(
             NeonAiProfile(
-                id = "groq",
-                name = "⚡ Groq Qwen 3.8 (เร็วสุด)",
-                type = "groq",
-                baseUrl = "https://api.groq.com/openai/v1",
-                model = "qwen/qwen3.8-27b",
-                apiKey = ""
-            ),
-            NeonAiProfile(
                 id = "gemini",
                 name = "✨ Google Gemini Flash",
                 type = "gemini",
                 baseUrl = "https://generativelanguage.googleapis.com/v1beta",
                 model = "gemini-3.5-flash-lite",
+                apiKey = ""
+            ),
+            NeonAiProfile(
+                id = "bedrock_qwen",
+                name = "☁️ AWS Bedrock Qwen3 32B",
+                type = "bedrock",
+                baseUrl = "https://bedrock-mantle.us-west-2.api.aws/v1",
+                model = "qwen.qwen3-32b",
+                apiKey = ""
+            ),
+            NeonAiProfile(
+                id = "bedrock_deepseek",
+                name = "🌊 AWS Bedrock DeepSeek V3.2",
+                type = "bedrock",
+                baseUrl = "https://bedrock-mantle.us-west-2.api.aws/v1",
+                model = "deepseek.v3.2",
+                apiKey = ""
+            ),
+            NeonAiProfile(
+                id = "groq",
+                name = "⚡ Groq Qwen 3.8 (เร็วสุด)",
+                type = "groq",
+                baseUrl = "https://api.groq.com/openai/v1",
+                model = "qwen/qwen3.8-27b",
                 apiKey = ""
             ),
             NeonAiProfile(
@@ -108,7 +124,7 @@ object NeonProfileStore {
 
     fun toJson(state: NeonConfigState, includeKeys: Boolean): String {
         val root = JSONObject().apply {
-            put("version", "gemini-neon-1.0")
+            put("version", "gemini-neon-1.1")
             put("asrMode", state.asrMode)
             put("senseVoiceUrl", state.senseVoiceUrl)
             put("senseVoiceKey", if (includeKeys) state.senseVoiceKey else "")
@@ -166,14 +182,23 @@ object NeonProfileStore {
                 )
             }
         }
+        val mergedProfiles = if (list.isEmpty()) {
+            NeonConfigState.defaultProfiles()
+        } else {
+            val existingIds = list.map { it.id }.toSet()
+            val missingBedrock = NeonConfigState.defaultProfiles().filter {
+                it.type == "bedrock" && it.id !in existingIds
+            }
+            list + missingBedrock
+        }
         return NeonConfigState(
             asrMode = o.optString("asrMode", "sensevoice_cloud"),
             senseVoiceUrl = o.optString("senseVoiceUrl", ""),
             senseVoiceKey = o.optString("senseVoiceKey", ""),
             senseVoiceModel = o.optString("senseVoiceModel", "sensevoice"),
-            primaryProfileId = o.optString("primaryProfileId", "groq"),
-            fallbackProfileId = o.optString("fallbackProfileId", "gemini"),
-            profiles = if (list.isEmpty()) NeonConfigState.defaultProfiles() else list,
+            primaryProfileId = o.optString("primaryProfileId", "gemini"),
+            fallbackProfileId = o.optString("fallbackProfileId", "bedrock_qwen"),
+            profiles = mergedProfiles,
             sourceLanguage = o.optString("sourceLanguage", "auto"),
             targetLanguage = o.optString("targetLanguage", "th"),
             systemMemory = o.optString("systemMemory", ""),
@@ -241,14 +266,18 @@ object NeonProfileStore {
                 val endpoint = if (base.endsWith("/chat/completions")) base else "$base/chat/completions"
                 val model = profile.model.trim()
                 if (model.isEmpty()) return@withContext false to "กรุณาระบุ Model ID"
+                val isGroq = profile.type.equals("groq", ignoreCase = true) || base.contains("api.groq.com", ignoreCase = true)
                 val body = JSONObject().apply {
                     put("model", model)
                     put("temperature", 0.2)
                     put("max_tokens", 16)
-                    if (model.lowercase().contains("qwen3.8") || model.lowercase().contains("qwen3.6")) {
-                        put("reasoning_effort", "none")
-                    } else if (model.lowercase().contains("qwen3")) {
-                        put("reasoning_format", "hidden")
+                    if (isGroq) {
+                        val lower = model.lowercase()
+                        if (lower.contains("qwen3.8") || lower.contains("qwen3.6")) {
+                            put("reasoning_effort", "none")
+                        } else if (lower.contains("qwen3")) {
+                            put("reasoning_format", "hidden")
+                        }
                     }
                     put("messages", JSONArray().put(JSONObject().put("role", "user").put("content", "Reply OK")))
                 }
