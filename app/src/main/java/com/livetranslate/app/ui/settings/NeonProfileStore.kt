@@ -177,9 +177,9 @@ object NeonProfileStore {
         }
         return NeonConfigState(
             asrMode = o.optString("asrMode", "sensevoice_cloud"),
-            senseVoiceUrl = o.optString("senseVoiceUrl", "https://54-66-213-155.sslip.io/v1/audio/transcriptions"),
+            senseVoiceUrl = o.optString("senseVoiceUrl", "").ifBlank { "https://54-66-213-155.sslip.io/v1/audio/transcriptions" },
             senseVoiceKey = o.optString("senseVoiceKey", ""),
-            senseVoiceModel = o.optString("senseVoiceModel", "Sensvoice"),
+            senseVoiceModel = o.optString("senseVoiceModel", "").ifBlank { "Sensvoice" },
             senseVoiceAuthMode = o.optString("senseVoiceAuthMode", "none"),
             senseVoiceHeaderName = o.optString("senseVoiceHeaderName", ""),
             senseVoiceHeaderValue = o.optString("senseVoiceHeaderValue", ""),
