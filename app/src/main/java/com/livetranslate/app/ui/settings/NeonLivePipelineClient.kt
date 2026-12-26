@@ -41,7 +41,13 @@ object NeonLivePipelineClient {
             .addFormDataPart("file", "chunk.wav", wavBytes.toRequestBody(WAV_MEDIA))
         if (cfg.sourceLanguage.isNotBlank() && cfg.sourceLanguage != "auto") form.addFormDataPart("language", cfg.sourceLanguage)
         val req = Request.Builder().url(urlStr).post(form.build()).apply {
-            if (cfg.senseVoiceKey.isNotBlank()) header("Authorization", "Bearer ${cfg.senseVoiceKey.trim()}")
+            when (cfg.senseVoiceAuthMode.lowercase()) {
+                "bearer" -> if (cfg.senseVoiceKey.isNotBlank()) header("Authorization", "Bearer ${cfg.senseVoiceKey.trim()}")
+                "custom" -> if (cfg.senseVoiceHeaderName.isNotBlank() && cfg.senseVoiceHeaderValue.isNotBlank()) {
+                    header(cfg.senseVoiceHeaderName.trim(), cfg.senseVoiceHeaderValue)
+                }
+                // none: deliberately send no authentication header
+            }
         }.build()
         http.newCall(req).execute().use { resp ->
             val body = resp.body?.string().orEmpty()
