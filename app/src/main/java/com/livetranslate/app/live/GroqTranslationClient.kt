@@ -146,6 +146,7 @@ class GroqTranslationClient {
             .put("messages", JSONArray()
                 .put(JSONObject().put("role", "system").put("content", system))
                 .put(JSONObject().put("role", "user").put("content", userText)))
+            .put("temperature", 0.1)
             // Reasoning models (GPT-OSS) may spend part of the budget on reasoning, so they
             // get more room; other models only need the Thai subtitle itself. A smaller
             // reservation also keeps us further from the free tier's tokens-per-minute cap.
@@ -188,9 +189,10 @@ class GroqTranslationClient {
     }
 
     private fun userMessage(transcript: String, previousLines: List<String>): String = buildString {
-        if (previousLines.isNotEmpty()) {
-            append("Previous lines (context only, do not translate or repeat them):\n")
-            previousLines.forEach { append("- ").append(it).append('\n') }
+        val context = previousLines.takeLast(2).map { it.take(240) }
+        if (context.isNotEmpty()) {
+            append("Previous lines (context only; do not translate or repeat):\n")
+            context.forEach { append("- ").append(it).append('\n') }
             append('\n')
         }
         append("Source transcript (follow the system prompt and return only the translation):\n\n")
