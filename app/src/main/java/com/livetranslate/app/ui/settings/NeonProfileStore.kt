@@ -39,6 +39,9 @@ data class NeonConfigState(
     val asrStatusMsg: String = "ยังไม่ได้ทดสอบ",
     // Slot 2: Translation Profiles
     val primaryProfileId: String = "groq",
+    val pipelinePrimaryProfileId: String = "groq",
+    val directGeminiProfileId: String = "gemini",
+    val customPrimaryProfileId: String = "",
     val fallbackProfileId: String = "gemini",
     val profiles: List<NeonAiProfile> = defaultProfiles(),
     // Slot 3: Language & Prompt
@@ -123,6 +126,9 @@ object NeonProfileStore {
             put("senseVoiceHeaderValue", if (includeKeys) state.senseVoiceHeaderValue else "")
             put("providerMode", state.providerMode)
             put("primaryProfileId", state.primaryProfileId)
+            put("pipelinePrimaryProfileId", state.pipelinePrimaryProfileId)
+            put("directGeminiProfileId", state.directGeminiProfileId)
+            put("customPrimaryProfileId", state.customPrimaryProfileId)
             put("fallbackProfileId", state.fallbackProfileId)
             put("sourceLanguage", state.sourceLanguage)
             put("targetLanguage", state.targetLanguage)
@@ -185,6 +191,9 @@ object NeonProfileStore {
             senseVoiceHeaderValue = o.optString("senseVoiceHeaderValue", ""),
             providerMode = o.optString("providerMode", "pipeline"),
             primaryProfileId = o.optString("primaryProfileId", "groq"),
+            pipelinePrimaryProfileId = o.optString("pipelinePrimaryProfileId", o.optString("primaryProfileId", "groq")),
+            directGeminiProfileId = o.optString("directGeminiProfileId", "gemini"),
+            customPrimaryProfileId = o.optString("customPrimaryProfileId", ""),
             fallbackProfileId = o.optString("fallbackProfileId", "gemini"),
             profiles = if (list.isEmpty()) NeonConfigState.defaultProfiles() else list,
             sourceLanguage = o.optString("sourceLanguage", "auto"),
