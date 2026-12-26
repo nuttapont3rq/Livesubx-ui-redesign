@@ -56,10 +56,10 @@ jobs:
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew
 
-      # Skipped by default; enable via manual workflow_dispatch if needed.
+      # Run regression tests on pushes and pull requests; manual dispatch can opt in.
       - name: Unit tests
         id: unit_tests
-        if: github.event_name == 'workflow_dispatch' && inputs.run_tests
+        if: github.event_name != 'workflow_dispatch' || inputs.run_tests
         run: ./gradlew :app:testDebugUnitTest --stacktrace
 
       - name: Build debug APK
