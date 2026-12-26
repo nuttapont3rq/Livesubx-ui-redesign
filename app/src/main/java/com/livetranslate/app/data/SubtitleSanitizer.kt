@@ -32,6 +32,7 @@ object SubtitleSanitizer {
         t = spRx.replace(t, " ").trim().trim('"', '“', '”')
         if (t.contains(" / ")) t = t.substringBefore(" / ").trim()
         if (t.isBlank() || junk.any { t.lowercase().contains(it) }) return ""
+        if (t.length > 500) return ""
         t = spRx.replace(rep2.replace(rep1.replace(t, "$1"), "$1"), " ").trim()
         val w = t.split(" ").filter { it.isNotBlank() }
         if (w.size >= 3 && w.all { it.trim('.', ',', '!', '?', '~', '…') in filler }) return ""
