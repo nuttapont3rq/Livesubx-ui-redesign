@@ -863,6 +863,9 @@ fun SettingsScreen(
                             persist(state.copy(
                                 profiles = newList,
                                 primaryProfileId = if (setAsPrimary) prof.id else state.primaryProfileId,
+                                pipelinePrimaryProfileId = if (setAsPrimary && state.providerMode == "pipeline") prof.id else state.pipelinePrimaryProfileId,
+                                directGeminiProfileId = if (setAsPrimary && state.providerMode == "direct_gemini") prof.id else state.directGeminiProfileId,
+                                customPrimaryProfileId = if (setAsPrimary && state.providerMode == "custom") prof.id else state.customPrimaryProfileId,
                                 fallbackProfileId = if (setAsFallback) prof.id else state.fallbackProfileId
                             ))
                             editingProfile = null
