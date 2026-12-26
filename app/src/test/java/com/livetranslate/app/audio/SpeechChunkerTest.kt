@@ -42,9 +42,11 @@ class SpeechChunkerTest {
     fun continuousSpeechIsCappedAtMax() {
         val c = SpeechChunker()
         val chunks = c.speak(50)                   // 5 s without a pause
-        assertEquals(2, chunks.size)
-        assertEquals(96_000, chunks[0].size)
-        assertEquals(64_000, chunks[1].size)
+        assertEquals(1, chunks.size)
+        assertEquals(96_000, chunks[0].size)       // hard cap is emitted immediately
+        val remainder = c.pause(3)                // pending 64 KB flushes at phrase end
+        assertEquals(1, remainder.size)
+        assertEquals(64_000, remainder[0].size)
     }
 
     @Test
