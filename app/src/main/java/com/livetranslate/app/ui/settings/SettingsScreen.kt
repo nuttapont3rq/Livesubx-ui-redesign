@@ -177,6 +177,28 @@ fun SettingsScreen(
 
         Box(Modifier.fillMaxWidth().height(1.dp).background(NeonCyan.copy(alpha = 0.25f)))
 
+        // Provider mode is independent from each provider's saved configuration.
+        Row(
+            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            listOf("pipeline" to "Pipeline", "direct_gemini" to "Direct Gemini", "custom" to "Custom Provider").forEach { (id, label) ->
+                val active = state.providerMode == id
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = if (active) NeonViolet.copy(alpha = 0.2f) else BgCard,
+                    border = BorderStroke(1.dp, if (active) NeonViolet else BorderDim),
+                    modifier = Modifier.clickable {
+                        persist(state.copy(providerMode = id))
+                        selectedTab = if (id == "pipeline") 0 else 1
+                    }
+                ) {
+                    Text(label, color = if (active) NeonViolet else TxtSub, fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp))
+                }
+            }
+        }
+
         // ==================== 4 NEON TABS ====================
         val tabs = listOf("🎙️ ASR", "🤖 AI แปล", "📝 Prompt", "🎨 จอ & สำรอง")
         Row(
@@ -306,6 +328,28 @@ fun SettingsScreen(
                                 placeholder = "SenseVoice Key",
                             )
                             Spacer(Modifier.height(8.dp))
+                            NeonInputLabel("การยืนยันตัวตนของโฮสต์")
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                listOf("none" to "None", "bearer" to "Bearer", "custom" to "Custom Header").forEach { (mode, label) ->
+                                    val active = state.senseVoiceAuthMode == mode
+                                    OutlinedButton(
+                                        onClick = { persist(state.copy(senseVoiceAuthMode = mode)) },
+                                        modifier = Modifier.weight(1f),
+                                        contentPadding = PaddingValues(horizontal = 4.dp, vertical = 8.dp),
+                                        border = BorderStroke(1.dp, if (active) NeonCyan else BorderDim)
+                                    ) { Text(label, fontSize = 10.sp, color = if (active) NeonCyan else TxtSub) }
+                                }
+                            }
+                            if (state.senseVoiceAuthMode == "custom") {
+                                OutlinedTextField(colors = neonFieldColors(), value = state.senseVoiceHeaderName,
+                                    onValueChange = { persist(state.copy(senseVoiceHeaderName = it)) },
+                                    singleLine = true, modifier = Modifier.fillMaxWidth(), label = { Text("Header name") })
+                                OutlinedTextField(colors = neonFieldColors(), value = state.senseVoiceHeaderValue,
+                                    onValueChange = { persist(state.copy(senseVoiceHeaderValue = it)) },
+                                    singleLine = true, modifier = Modifier.fillMaxWidth(),
+                                    visualTransformation = PasswordVisualTransformation(), label = { Text("Header value") })
+                            }
+                            Spacer(Modifier.height(8.dp))
                             NeonInputLabel("🤖 SenseVoice Model")
                             OutlinedTextField(colors = neonFieldColors(), 
                                 value = modelInput,
@@ -320,50 +364,34 @@ fun SettingsScreen(
                             Spacer(Modifier.height(10.dp))
 
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Button(
-                                    onClick = {
-                                        val updated = state.copy(
-                                            senseVoiceUrl = urlInput.trim(),
-                                            senseVoiceKey = keyInput.trim(),
-                                            senseVoiceModel = modelInput.trim().ifEmpty { "sensevoice" }
-                                        )
-                                        persist(updated)
-                                        testingId = "asr"
-                                        scope.launch {
-                                            val (ok, msg) = NeonProfileStore.testSenseVoiceHealth(updated.senseVoiceUrl)
-                                            persist(updated.copy(
-                                                asrStatus = if (ok) "OK" else "ERROR",
-                                                asrStatusMsg = msg
-                                            ))
-                                            testingId = null
-                                        }
-                                    },
-                                    enabled = testingId == null,
-                                    colors = ButtonDefaults.buttonColors(containerColor = NeonCyan, contentColor = Color(0xFF041016)),
-                                    shape = RoundedCornerShape(10.dp),
-                                    modifier = Modifier.weight(1.3f)
-                                ) {
-                                    Text(
-                                        if (testingId == "asr") "กำลังทดสอบ..." else "💾 บันทึกและทดสอบ",
-                                        fontWeight = FontWeight.Bold,
-                                        fontSize = 13.sp
-                                    )
-                                }
                                 OutlinedButton(
                                     onClick = {
                                         persist(state.copy(
                                             senseVoiceUrl = urlInput.trim(),
                                             senseVoiceKey = keyInput.trim(),
-                                            senseVoiceModel = modelInput.trim().ifEmpty { "sensevoice" }
+                                            senseVoiceModel = modelInput.trim().ifEmpty { "Sensvoice" }
                                         ))
-                                        Toast.makeText(context, "บันทึกค่า SenseVoice แล้ว", Toast.LENGTH_SHORT).show()
+                                        Toast.makeText(context, "บันทึก SenseVoice แล้ว", Toast.LENGTH_SHORT).show()
                                     },
-                                    border = BorderStroke(1.dp, BorderDim),
-                                    shape = RoundedCornerShape(10.dp),
-                                    modifier = Modifier.weight(0.9f)
-                                ) {
-                                    Text("บันทึกอย่างเดียว", color = TxtMain, fontSize = 12.sp)
-                                }
+                                    modifier = Modifier.weight(1f),
+                                    border = BorderStroke(1.dp, NeonEmerald)
+                                ) { Text("บันทึก", color = NeonEmerald, fontWeight = FontWeight.Bold) }
+                                OutlinedButton(
+                                    onClick = {
+                                        testingId = "asr"
+                                        scope.launch {
+                                            val (ok, msg) = NeonProfileStore.testSenseVoiceHealth(
+                                                urlInput.trim(), keyInput.trim(), state.senseVoiceAuthMode,
+                                                state.senseVoiceHeaderName, state.senseVoiceHeaderValue
+                                            )
+                                            persist(state.copy(asrStatus = if (ok) "OK" else "ERROR", asrStatusMsg = msg))
+                                            testingId = null
+                                        }
+                                    },
+                                    enabled = testingId == null,
+                                    modifier = Modifier.weight(1f),
+                                    border = BorderStroke(1.dp, NeonCyan)
+                                ) { Text(if (testingId == "asr") "กำลังทดสอบ" else "ทดสอบ", color = NeonCyan) }
                             }
                         } else if (state.asrMode == "sensevoice_local") {
                             Spacer(Modifier.height(10.dp))
