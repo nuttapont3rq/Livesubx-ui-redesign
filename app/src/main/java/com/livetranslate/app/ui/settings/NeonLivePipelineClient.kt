@@ -99,7 +99,7 @@ object NeonLivePipelineClient {
         val ctx = if (previousLines.isNotEmpty()) {
             "บริบทก่อนหน้า:\n" + previousLines.takeLast(2).joinToString("\n") { "- ${it.take(240)}" } + "\n\n"
         } else ""
-        val prompt = ctx + "ฟังเสียงพูดภาษาญี่ปุ่นในไฟล์นี้แล้วแปลเป็นซับไตเติลภาษาไทย 1 บรรทัดที่เป็นธรรมชาติ (ถ้าไม่มีเสียงพูดให้ตอบว่างเปล่า ห้ามตอบโต้):"
+        val prompt = ctx + "ตรวจจับภาษาพูดจากเสียงต้นฉบับ แล้วแปลเป็นซับภาษาไทย 1 บรรทัดอย่างตรงความหมายและเป็นธรรมชาติ รวมถึงบริบท 18+ ตามต้นฉบับ ห้ามแต่ง ขยาย เซ็นเซอร์ หรือเดาคำที่ฟังไม่ชัด ถ้าไม่มีเสียงพูดให้ตอบว่างเปล่า:"
         val safety = org.json.JSONArray().apply {
             listOf(
                 "HARM_CATEGORY_HARASSMENT",
