@@ -43,7 +43,7 @@ class SpeechChunkerTest {
         val c = SpeechChunker()
         val chunks = c.speak(50)                   // 5 s without a pause
         assertEquals(2, chunks.size)
-        assertEquals(64_000, chunks[0].size)
+        assertEquals(96_000, chunks[0].size)
         assertEquals(64_000, chunks[1].size)
     }
 
